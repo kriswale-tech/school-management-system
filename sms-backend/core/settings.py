@@ -367,7 +367,6 @@ MIGRATION_FILE_STORAGE = os.getenv('MIGRATION_FILE_STORAGE', 'local')
 MIGRATION_MAX_FILE_SIZE = 20 * 1024 * 1024
 MIGRATION_MAX_ROWS = 10_000
 MIGRATION_SAMPLE_ROWS = 8
-MIGRATION_FAILED_FILE_TTL = timedelta(days=30)
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

@@ -123,7 +123,6 @@ class MigrationFile(BaseModel):
         on_delete=models.PROTECT,
         related_name='migration_files_uploaded',
     )
-    retention_until = models.DateTimeField(null=True, blank=True)
     status = models.CharField(
         max_length=20,
         choices=Status.choices,

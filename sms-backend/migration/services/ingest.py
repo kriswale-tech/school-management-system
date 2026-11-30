@@ -7,7 +7,6 @@ from datetime import date, datetime
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.utils import timezone
 from openpyxl.utils.exceptions import InvalidFileException
 from rest_framework.exceptions import ValidationError
 
@@ -40,10 +39,16 @@ def _cell_text(value):
 
 
 def _reject(migration_file, message):
+    """Tell the caller why the file cannot be used, and drop the stored bytes."""
+    if migration_file.storage_key:
+        try:
+            get_migration_storage().delete(migration_file.storage_key)
+        except OSError:
+            pass
+        migration_file.storage_key = ''
     migration_file.status = MigrationFile.Status.REJECTED
     migration_file.error = message
-    migration_file.retention_until = timezone.now() + settings.MIGRATION_FAILED_FILE_TTL
-    migration_file.save(update_fields=['status', 'error', 'retention_until', 'updated_at'])
+    migration_file.save(update_fields=['status', 'error', 'storage_key', 'updated_at'])
 
 
 def decode_csv(content: bytes):
