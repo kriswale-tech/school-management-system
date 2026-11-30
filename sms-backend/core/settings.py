@@ -602,6 +602,10 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'communications.sync_ses_usage',
         'schedule': crontab(minute=45),
     },
+    'students-cleanup-bulk-import-failure-exports-hourly': {
+        'task': 'students.cleanup_bulk_import_failure_exports',
+        'schedule': crontab(minute=0),
+    },
 }
 
 # Run tasks inline during tests so CI does not need Redis.

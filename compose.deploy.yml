@@ -15,6 +15,8 @@ x-backend: &backend
 services:
   backend:
     <<: *backend
+    volumes:
+      - bulk_imports_data:/app/media/bulk-imports
     command: ["gunicorn", "core.wsgi:application", "--bind=0.0.0.0:8000", "--workers=2", "--threads=2", "--timeout=120", "--graceful-timeout=30", "--access-logfile=-", "--error-logfile=-"]
     expose:
       - "8000"
@@ -27,6 +29,8 @@ services:
 
   celery-worker:
     <<: *backend
+    volumes:
+      - bulk_imports_data:/app/media/bulk-imports
     command: ["celery", "-A", "core", "worker", "-l", "info", "--concurrency=2"]
 
   celery-beat:
@@ -72,3 +76,4 @@ networks:
 volumes:
   postgres_data:
   redis_data:
+  bulk_imports_data:

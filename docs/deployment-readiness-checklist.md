@@ -13,11 +13,16 @@ This is the working deployment checklist for the repository. The VPS layout is o
 - [x] A CI workflow now checks backend tests/migrations, both frontend typechecks/builds (plus school frontend lint), the production backend image build, and the `dev`-only source rule for PRs into `main`.
 - [x] GitHub `main` ruleset blocks direct pushes and requires CI checks. Pull requests into `main` must come from `dev`; successful pushes to `dev` and `main` invoke the matching deployment.
 - [x] `.env.dev` and `.env.prod` are stored in their matching directories on the VPS. Production email is disabled while SES remains in the sandbox and the production-access request is under review.
-- [x] The dev site and email delivery paths have been smoke-tested. The first production deployment and end-to-end school workflow have not been completed.
+- [x] The dev site and email delivery paths have been smoke-tested. The first production deployment is complete; the school/admin frontends load and the production API responds. The end-to-end school workflow still needs smoke testing.
+- [x] A production PostgreSQL restore drill restored the 2026-11-30 encrypted test object into an isolated PostgreSQL 16 container; the restored database had 110 public tables and measured 15 MB, matching production. The temporary container and key copy were removed.
+- [x] Enable daily systemd production backups at 02:00 UTC; a manual service run uploaded a 493,520-byte object successfully.
+- [x] Configure Cloudflare R2 lifecycle expiration for `postgres/` objects after 30 days.
+- [x] Deploy and verify Healthchecks.io alerts for failed or stale backups. The production helper sends success only after R2 upload verification and `/fail` on backup errors; the production service run registered a Healthchecks ping. Three older 1,066-byte R2 objects were found to have no restorable entries; do not count them as valid backups.
 - [x] Frontend deployment retains the current release and three previous releases per frontend/environment. VPS image cleanup removes unused SchoolAssist backend image tags after successful deployment while preserving images used by containers.
-- [ ] GHCR retention keeps the current plus three previous environment-tagged backend image versions. Grant the GitHub Actions workflow Admin access to the GHCR package so it can delete older versions; pre-retention SHA-only versions remain untouched until reviewed.
-- [ ] `MIGRATION_FILE_STORAGE` defaults to local disk. Production should use private R2 storage for migration staging files; bulk-import failure files currently use app-local disk and need an explicit persistence/expiry plan.
-- [x] `.github/workflows/deploy.yml` is called from CI and dev deployment has succeeded. The production deployment remains pending.
+- [x] GHCR retention keeps up to four environment-tagged backend image versions per stage. The repository already has Admin access to the package; legacy SHA-only versions are left untouched.
+- [x] Confirm production `MIGRATION_FILE_STORAGE=r2`; runtime resolves to private R2 bucket `schoolassist-prod-files` under the `migration/` prefix.
+- [ ] Deploy the 24-hour bulk-import failure-file retention policy: persistent private Docker volume plus hourly cleanup task. Confirm/configure R2 lifecycle cleanup for rejected migration uploads retained for 30 days.
+- [x] `.github/workflows/deploy.yml` is called from CI; dev and production deployments have succeeded, and both frontend release links are verified during deployment.
 - [ ] Update `docs/STATUS.md` after deployment work is finalized; its older status notes are not the deployment source of truth.
 
 ## Environment separation to establish
@@ -76,7 +81,7 @@ This is the working deployment checklist for the repository. The VPS layout is o
 ### 5. Secrets, providers, and credential rotation
 
 - [ ] Generate a unique high-entropy Django `SECRET_KEY` per environment. Store actual credentials in `~/school-management-system/dev/.env.dev` and `~/school-management-system/prod/.env.prod` on the VPS, with restrictive file permissions; keep deploy credentials in GitHub secrets.
-- [ ] Create distinct, least-privilege R2 credentials and private buckets for reports/receipts and migration files; set `MIGRATION_FILE_STORAGE=r2`. Decide the retention and cleanup policy for failed imports and locally staged bulk-import artifacts.
+- [ ] Create distinct, least-privilege R2 credentials and private buckets for reports/receipts and migration files; `MIGRATION_FILE_STORAGE=r2` is configured and verified in production. Confirm lifecycle cleanup for rejected migration uploads; deploy the 24-hour persistent-volume cleanup policy for bulk-import failure exports.
 - [ ] Configure Cloudinary credentials/folders separately; verify upload preset security, signed/unsigned behavior, and access controls.
 - [ ] Verify SES sending domain, production access, sender identity, configuration set and SNS event subscription. Test invite, OTP/email fallback, guardian message, bounce/complaint handling, and suppression behavior.
 - [ ] Configure Arkesel production SMS sender/key and delivery-status webhook. Test login OTP, signup OTP (still noted as DEBUG-only in docs; verify current implementation), batch messaging, and failure/retry behavior.
@@ -93,10 +98,13 @@ This is the working deployment checklist for the repository. The VPS layout is o
 
 ### 7. Backups and disaster recovery
 
-- [ ] Schedule encrypted PostgreSQL logical backups (e.g. `pg_dump`), with a retention policy and off-host/off-provider destination. Hetzner server backups/snapshots are useful for host recovery but are not the database backup strategy by themselves.
+- [x] Schedule encrypted PostgreSQL logical backups (e.g. `pg_dump`) using a daily systemd timer at 02:00 UTC. A manual service run and an isolated restore drill both succeeded.
+- [x] Set a 30-day Cloudflare R2 lifecycle policy on the production `postgres/` prefix.
+- [x] Deploy and verify Healthchecks.io backup alerts: the VPS check is configured for daily 02:00 UTC with a one-hour grace period and email notifications; the helper sends success only after upload verification and `/fail` on backup errors, and a production service run registered a ping. Hetzner server backups/snapshots are useful for host recovery but are not the database backup strategy by themselves.
 - [ ] Define RPO/RTO, retention (daily/weekly/monthly), encryption key custody, access controls, and alerting for backup failure or stale backups.
 - [ ] Back up any persistent private import artifacts if required; separately document Cloudinary/R2 retention, versioning/lifecycle, and recovery.
-- [ ] Test a full restore to an isolated environment on a schedule. Verify restored database, media/document links, application login, and a sample school workflow; record duration and gaps.
+- [x] Perform a one-time isolated PostgreSQL restore drill and verify database table count/size (2026-11-30; 110 public tables; 15 MB).
+- [ ] Test a full restore on a recurring schedule. Verify restored media/document links, application login, and a sample school workflow; record duration and gaps.
 - [ ] Document incident contacts, Hetzner console recovery, DNS failover/manual cutover, secret revocation, restore commands, and post-restore checks.
 
 ### 8. Staging acceptance and production launch
