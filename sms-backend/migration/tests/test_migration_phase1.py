@@ -266,11 +266,13 @@ class MigrationPhase1Tests(APITestCase):
         )
         self.assertEqual(windows.data['detected_encoding'], 'cp1252')
         self.assertEqual(windows.data['sheets'][0]['sample_rows'][0]['Pupil Name'], 'Joël Mensah')
+        self.assertTrue(MigrationFile.objects.get(pk=windows.data['id']).storage_key)
 
         broken = self.upload(job_id, 'broken.xlsx', b'this is not a workbook', 'application/octet-stream')
         self.assertEqual(broken.status_code, status.HTTP_201_CREATED)
         self.assertEqual(broken.data['status'], 'rejected')
         self.assertIn('could not be opened', broken.data['error'])
+        self.assertEqual(MigrationFile.objects.get(pk=broken.data['id']).storage_key, '')
 
         old = self.upload(job_id, 'legacy.xls', b'old', 'application/vnd.ms-excel')
         self.assertEqual(old.status_code, status.HTTP_400_BAD_REQUEST)
