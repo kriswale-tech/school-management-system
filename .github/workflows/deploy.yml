@@ -121,7 +121,8 @@ jobs:
             # state before the one-off migration job changes the schema.
             "${compose[@]}" up -d db --wait --wait-timeout 120
             chmod 700 "$stage_root/backup-prod-postgres-r2.sh"
-            "$stage_root/backup-prod-postgres-r2.sh"
+            # Keep the backup pipeline from consuming the rest of this SSH script.
+            "$stage_root/backup-prod-postgres-r2.sh" </dev/null
           fi
           # Keep the migration container from consuming the rest of this SSH script.
           "${compose[@]}" run --rm -T migrate </dev/null
