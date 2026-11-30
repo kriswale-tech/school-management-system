@@ -175,6 +175,29 @@ jobs:
           done < <(docker image ls --no-trunc "$image_repo" --format '{{.Repository}}:{{.Tag}} {{.ID}}')
           REMOTE
 
+      - name: Ensure and verify active frontend releases
+        run: |
+          ssh -F "$RUNNER_TEMP/deploy-ssh/config" deploy-host \
+            "DEPLOY_STAGE='$DEPLOY_STAGE' GITHUB_SHA='$GITHUB_SHA' bash -s" <<'REMOTE'
+          set -euo pipefail
+          stage_root="$HOME/school-management-system/$DEPLOY_STAGE"
+
+          for app in school platform-admin; do
+            release="$stage_root/$app/releases/$GITHUB_SHA"
+            current="$stage_root/$app/current"
+            test -f "$release/index.html"
+
+            ln -sfn "$release" "$stage_root/$app/current.next"
+            mv -Tf "$stage_root/$app/current.next" "$current"
+
+            active_release="$(readlink -f "$current")"
+            expected_release="$(readlink -f "$release")"
+            test "$active_release" = "$expected_release"
+            test -f "$current/index.html"
+            printf 'Verified active %s frontend: %s\n' "$app" "$active_release"
+          done
+          REMOTE
+
       - name: Tag successful image and retain four versions per environment in GHCR
         continue-on-error: true
         env:
