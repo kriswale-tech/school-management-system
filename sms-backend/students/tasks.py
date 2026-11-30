@@ -1,6 +1,10 @@
 """Celery tasks for students domain."""
 
+from pathlib import Path
+
 from celery import shared_task
+from django.conf import settings
+from django.utils import timezone
 
 
 @shared_task(
@@ -47,3 +51,33 @@ def notify_bulk_ward_enrolled_task(self, notices: list) -> dict:
         'notified': notified,
         'skipped': skipped,
     }
+
+
+@shared_task(name='students.cleanup_bulk_import_failure_exports')
+def cleanup_bulk_import_failure_exports() -> dict:
+    """Delete expired student and teacher bulk-import failure downloads."""
+    root = Path(settings.BULK_IMPORT_LOCAL_MEDIA_ROOT)
+    expiry_by_area = {
+        'students': settings.STUDENT_BULK_IMPORT_FAILURE_TTL,
+        'teachers': settings.TEACHER_BULK_IMPORT_FAILURE_TTL,
+    }
+    now_timestamp = timezone.now().timestamp()
+    deleted = 0
+
+    for area, ttl in expiry_by_area.items():
+        area_root = root / area
+        if not area_root.exists():
+            continue
+
+        expires_before = now_timestamp - ttl.total_seconds()
+        for path in area_root.rglob('*'):
+            if not path.is_file() or path.is_symlink():
+                continue
+            try:
+                if path.stat().st_mtime < expires_before:
+                    path.unlink()
+                    deleted += 1
+            except FileNotFoundError:
+                continue
+
+    return {'deleted': deleted}
