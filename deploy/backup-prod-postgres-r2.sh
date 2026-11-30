@@ -20,15 +20,32 @@ set -a
 source "$backup_env"
 set +a
 
+backup_failure_alert() {
+  local backup_status=$?
+  trap - EXIT
+
+  if (( backup_status != 0 )) && [[ -n "${BACKUP_HEALTHCHECK_URL:-}" ]]; then
+    if ! curl --fail --silent --show-error --retry 2 --retry-delay 1 --max-time 10 \
+      "${BACKUP_HEALTHCHECK_URL%/}/fail" >/dev/null 2>&1; then
+      echo "Warning: could not send the backup failure alert." >&2
+    fi
+  fi
+
+  exit "$backup_status"
+}
+trap backup_failure_alert EXIT
+
 : "${BACKUP_R2_ACCOUNT_ID:?Set BACKUP_R2_ACCOUNT_ID in $backup_env}"
 : "${BACKUP_R2_ACCESS_KEY_ID:?Set BACKUP_R2_ACCESS_KEY_ID in $backup_env}"
 : "${BACKUP_R2_SECRET_ACCESS_KEY:?Set BACKUP_R2_SECRET_ACCESS_KEY in $backup_env}"
 : "${BACKUP_R2_BUCKET:?Set BACKUP_R2_BUCKET in $backup_env}"
 : "${BACKUP_AGE_RECIPIENT:?Set BACKUP_AGE_RECIPIENT in $backup_env}"
+: "${BACKUP_HEALTHCHECK_URL:?Set BACKUP_HEALTHCHECK_URL in $backup_env}"
 
 command -v docker >/dev/null
 command -v age >/dev/null
 command -v aws >/dev/null
+command -v curl >/dev/null
 
 export AWS_ACCESS_KEY_ID="$BACKUP_R2_ACCESS_KEY_ID"
 export AWS_SECRET_ACCESS_KEY="$BACKUP_R2_SECRET_ACCESS_KEY"
@@ -53,6 +70,11 @@ aws s3api head-object \
   --bucket "$BACKUP_R2_BUCKET" \
   --key "$object_key" \
   --endpoint-url "$endpoint" >/dev/null
+
+if ! curl --fail --silent --show-error --retry 2 --retry-delay 1 --max-time 10 \
+  "$BACKUP_HEALTHCHECK_URL" >/dev/null 2>&1; then
+  echo "Warning: backup succeeded, but the Healthchecks success ping failed." >&2
+fi
 
 printf 'Encrypted PostgreSQL backup uploaded: s3://%s/%s\n' \
   "$BACKUP_R2_BUCKET" "$object_key"
