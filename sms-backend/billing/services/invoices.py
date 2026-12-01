@@ -23,6 +23,7 @@ def create_invoice_with_lines(
     status: str = Invoice.Status.OPEN,
     notes: str = '',
     mark_paid_if_zero: bool = True,
+    due_at=None,
 ) -> Invoice:
     subtotal = Decimal('0.00')
     discount = Decimal('0.00')
@@ -46,7 +47,7 @@ def create_invoice_with_lines(
         discount_ghs=discount,
         total_ghs=total,
         amount_paid_ghs=Decimal('0.00'),
-        due_at=period_start,
+        due_at=period_start if due_at is None else due_at,
         notes=notes,
     )
     for line in lines:

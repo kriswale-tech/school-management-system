@@ -176,6 +176,24 @@ class Phase6DunningIntervalTests(APITestCase):
         self.assertFalse(self.subscription.billing_suspended_school)
         self.assertEqual(self.school.status, School.Status.ACTIVE)
 
+    def test_subscription_is_billed_when_the_period_ends(self):
+        self.assertEqual(self.subscription.invoices.count(), 0)
+        before = run_dunning_cycle()
+        self.assertEqual(before['periods_billed'], 0)
+        self.assertEqual(self.subscription.invoices.count(), 0)
+
+        self.subscription.current_period_end = timezone.now()
+        self.subscription.save(update_fields=['current_period_end', 'updated_at'])
+        after = run_dunning_cycle()
+        self.assertEqual(after['periods_billed'], 1)
+        invoice = self.subscription.invoices.get()
+        self.assertEqual(invoice.status, Invoice.Status.OPEN)
+        self.assertEqual(invoice.due_at, invoice.period_end)
+        self.assertGreater(invoice.total_ghs, Decimal('0.00'))
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.status, SchoolSubscription.Status.PAST_DUE)
+        self.assertGreater(self.subscription.current_period_end, timezone.now())
+
     def test_open_renewal_sets_past_due_when_payable(self):
         # Force prices so renewal is non-zero
         plan = self.subscription.plan

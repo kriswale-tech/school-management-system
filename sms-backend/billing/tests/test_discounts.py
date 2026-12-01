@@ -48,7 +48,7 @@ class DiscountServiceTests(APITestCase):
     def test_first_six_months_discounts_half_of_an_annual_invoice(self):
         _discount()
         subscription = self._start(interval='annual')
-        invoice = subscription.invoices.get()
+        _subscription, invoice = open_renewal_period(subscription=subscription)
         self.assertEqual(invoice.discount_ghs, Decimal('80.00'))
         self.assertEqual(invoice.total_ghs, Decimal('720.00'))
         line = invoice.lines.get(kind=InvoiceLine.Kind.DISCOUNT)
@@ -58,7 +58,7 @@ class DiscountServiceTests(APITestCase):
     def test_first_six_months_discounts_each_monthly_invoice_then_stops(self):
         _discount()
         subscription = self._start(interval='monthly')
-        first = subscription.invoices.get()
+        subscription, first = open_renewal_period(subscription=subscription)
         self.assertEqual(first.discount_ghs, Decimal('16.00'))
         self.assertEqual(first.total_ghs, Decimal('64.00'))
 
@@ -76,6 +76,8 @@ class DiscountServiceTests(APITestCase):
         for _ in range(2):
             subscription, _invoice = open_renewal_period(subscription=subscription)
         schedule_plan_change(subscription=subscription, interval='annual')
+        subscription, _monthly = open_renewal_period(subscription=subscription)
+        self.assertEqual(subscription.interval, 'annual')
         subscription, invoice = open_renewal_period(subscription=subscription)
         self.assertEqual(subscription.interval, 'annual')
         self.assertEqual(invoice.discount_ghs, Decimal('40.00'))
@@ -95,7 +97,7 @@ class DiscountServiceTests(APITestCase):
             duration_months=12,
         )
         subscription = self._start(interval='annual')
-        invoice = subscription.invoices.get()
+        _subscription, invoice = open_renewal_period(subscription=subscription)
         self.assertEqual(invoice.discount_ghs, Decimal('120.00'))
         self.assertEqual(invoice.lines.filter(kind=InvoiceLine.Kind.DISCOUNT).count(), 1)
         self.assertEqual(
@@ -114,8 +116,10 @@ class DiscountServiceTests(APITestCase):
             interval='monthly',
             apply_first_year_free=False,
         )
-        self.assertEqual(chosen.invoices.get().discount_ghs, Decimal('16.00'))
-        self.assertEqual(skipped.invoices.get().discount_ghs, Decimal('0.00'))
+        _chosen, chosen_invoice = open_renewal_period(subscription=chosen)
+        _skipped, skipped_invoice = open_renewal_period(subscription=skipped)
+        self.assertEqual(chosen_invoice.discount_ghs, Decimal('16.00'))
+        self.assertEqual(skipped_invoice.discount_ghs, Decimal('0.00'))
 
     def test_new_school_offer_skips_a_second_subscription(self):
         first = self._start(interval='monthly')
@@ -124,7 +128,8 @@ class DiscountServiceTests(APITestCase):
         first.save(update_fields=['is_current', 'status', 'updated_at'])
         _discount(audience=PromotionCampaign.Audience.NEW, code='new-only')
         second = self._start(interval='monthly')
-        self.assertEqual(second.invoices.get().discount_ghs, Decimal('0.00'))
+        _second, invoice = open_renewal_period(subscription=second)
+        self.assertEqual(invoice.discount_ghs, Decimal('0.00'))
 
     def test_introductory_offer_is_spent_when_the_school_is_older_than_the_window(self):
         subscription = self._start(interval='monthly')
@@ -136,7 +141,8 @@ class DiscountServiceTests(APITestCase):
         subscription.current_period_end = timezone.now()
         subscription.save(update_fields=['current_period_start', 'current_period_end', 'updated_at'])
         _discount()
-        _subscription, invoice = open_renewal_period(subscription=subscription)
+        _subscription, _ancient = open_renewal_period(subscription=subscription)
+        _subscription, invoice = open_renewal_period(subscription=_subscription)
         self.assertEqual(invoice.discount_ghs, Decimal('0.00'))
         self.assertEqual(invoice.total_ghs, Decimal('80.00'))
 
@@ -157,7 +163,7 @@ class DiscountServiceTests(APITestCase):
             ends_at=benefit_end,
         )
         subscription = self._start(interval='annual')
-        invoice = subscription.invoices.get()
+        _subscription, invoice = open_renewal_period(subscription=subscription)
         self.assertEqual(invoice.discount_ghs, Decimal('50.00'))
         self.assertEqual(
             invoice.lines.get(kind=InvoiceLine.Kind.DISCOUNT).metadata['qualified_months'],
@@ -187,7 +193,8 @@ class DiscountServiceTests(APITestCase):
             discount_percent=Decimal('10.00'),
         )
         subscription = self._start(interval='monthly')
-        self.assertEqual(subscription.invoices.get().discount_ghs, Decimal('8.00'))
+        subscription, opening = open_renewal_period(subscription=subscription)
+        self.assertEqual(opening.discount_ghs, Decimal('8.00'))
         campaign.is_active = False
         campaign.save(update_fields=['is_active', 'updated_at'])
         _subscription, invoice = open_renewal_period(subscription=subscription)
@@ -318,12 +325,13 @@ class DiscountApiTests(APITestCase):
             applies_to=PromotionCampaign.AppliesTo.APPLICATION,
             is_active=True,
         )
-        start_subscription(
+        subscription = start_subscription(
             school=self.school,
             plan=Plan.objects.get(code='starter'),
             interval='monthly',
             apply_first_year_free=False,
         )
+        open_renewal_period(subscription=subscription)
         assigned = self.client.post(
             reverse('platform-school-discount-assign', kwargs={'pk': self.school.pk}),
             {'campaign_id': str(other.pk)},
@@ -361,7 +369,7 @@ class DiscountApiTests(APITestCase):
             interval='monthly',
             apply_first_year_free=False,
         )
-        opening = subscription.invoices.get()
+        _subscription, opening = open_renewal_period(subscription=subscription)
         Invoice.objects.create(
             school=self.school,
             subscription=subscription,

@@ -164,7 +164,7 @@ export default function CreateSchoolModal({ open, pending, onClose, onCreate }: 
               Create school
             </h2>
             <p className="mt-1 text-sm text-[var(--color-ink)]/70">
-              The school starts pending. The opening invoice uses the plan and add-ons you choose.
+              The school starts pending. The plan and add-ons are billed when the first period ends.
             </p>
           </div>
           <button
@@ -301,7 +301,7 @@ export default function CreateSchoolModal({ open, pending, onClose, onCreate }: 
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-[var(--color-ink)]/70">
-            Opening invoice {openingTotal == null ? '—' : formatGhs(openingTotal)}
+            Due at period end {openingTotal == null ? '—' : formatGhs(openingTotal)}
           </p>
           <div className="flex gap-2">
             <button

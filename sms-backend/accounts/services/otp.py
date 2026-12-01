@@ -211,9 +211,10 @@ def _check_resend_cooldown(phone_number: str, purpose: str) -> None:
 
 
 def _validate_resend(phone_number: str, purpose: str) -> None:
+    from accounts.services.phone_identity import resolve_user_for_phone
     from accounts.services.registration import get_pending_school
 
-    user = User.objects.filter(phone_number=phone_number).first()
+    user = resolve_user_for_phone(phone_number)
 
     if purpose == PhoneOtp.Purpose.SIGNUP:
         if not user:
@@ -245,7 +246,9 @@ def resend_signup_otp(phone_number: str) -> None:
 
 
 def send_login_otp(phone_number: str) -> None:
-    user = User.objects.filter(phone_number=phone_number).first()
+    from accounts.services.phone_identity import resolve_user_for_phone
+
+    user = resolve_user_for_phone(phone_number)
     if not user:
         raise OtpSendError('No account found for this phone number')
     if not user.is_active:

@@ -428,7 +428,7 @@ const BillingPage = ({ embedded = false }: BillingPageProps) => {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
-                    Next bill
+                    Due at period end
                   </p>
                   <h2 className="mt-1 text-xl font-semibold text-slate-900">
                     {formatDate(upcoming.due_at)}

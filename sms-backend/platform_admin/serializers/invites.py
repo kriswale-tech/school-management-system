@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from accounts.services.phone_identity import canonical_phone
 from platform_admin.models import SchoolAdminInvite
 
 
@@ -34,10 +35,18 @@ class SchoolAdminInviteSerializer(serializers.ModelSerializer):
 
 
 class SchoolAdminInviteCreateSerializer(serializers.Serializer):
-    phone_number = serializers.RegexField(regex=r'^(\+233|0)[0-9]{9}$')
+    phone_number = serializers.CharField(max_length=15)
     email = serializers.EmailField()
     first_name = serializers.CharField(max_length=150)
     last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+
+    def validate_phone_number(self, value):
+        phone = canonical_phone(value)
+        if phone is None:
+            raise serializers.ValidationError(
+                'Invalid phone number format. Expected +233XXXXXXXXX or 0XXXXXXXXX.',
+            )
+        return phone
 
 
 class SchoolAdminInvitePreviewSerializer(serializers.Serializer):

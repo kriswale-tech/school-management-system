@@ -522,7 +522,10 @@ def extend_grace_period(
 
 
 def run_dunning_cycle(*, notice_days_before: int = 2) -> dict:
-    """Daily dunning: grace reminders, then suspend after grace expires."""
+    """Daily billing: invoice ended periods, then remind or suspend."""
+    from billing.services.subscriptions import close_elapsed_subscription_periods
+
+    periods_billed = close_elapsed_subscription_periods()
     now = timezone.now()
     reminded = 0
     suspended = 0
@@ -554,6 +557,7 @@ def run_dunning_cycle(*, notice_days_before: int = 2) -> dict:
                 reminded += 1
 
     return {
+        'periods_billed': periods_billed,
         'reminded': reminded,
         'suspended': suspended,
         'checked_at': now.isoformat(),

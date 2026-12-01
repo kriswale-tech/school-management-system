@@ -15,7 +15,11 @@ from billing.services.migrate import (
     grant_complimentary_subscriptions,
     migrate_existing_schools,
 )
-from billing.services.subscriptions import schedule_plan_change, start_subscription
+from billing.services.subscriptions import (
+    open_renewal_period,
+    schedule_plan_change,
+    start_subscription,
+)
 from billing.services.upgrades import (
     apply_capacity_upgrade,
     compute_capacity_upgrade_proration,
@@ -38,7 +42,8 @@ class BillingPhase2ServiceTests(APITestCase):
             interval=SchoolSubscription.Interval.ANNUAL,
         )
         self.assertEqual(subscription.plan.code, 'starter')
-        invoice = subscription.invoices.get()
+        self.assertFalse(subscription.invoices.exists())
+        _subscription, invoice = open_renewal_period(subscription=subscription)
         self.assertEqual(invoice.total_ghs, Decimal('0.00'))
         self.assertEqual(invoice.status, Invoice.Status.PAID)
         self.assertTrue(

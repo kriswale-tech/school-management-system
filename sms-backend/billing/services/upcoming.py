@@ -14,16 +14,21 @@ def _quantize(value: Decimal) -> Decimal:
     return value.quantize(Decimal('0.01'))
 
 
-def _effective_addon_state(subscription: SchoolSubscription, channel: str) -> tuple[bool, object | None]:
+def _effective_addon_state(
+    subscription: SchoolSubscription,
+    channel: str,
+    *,
+    include_pending: bool,
+) -> tuple[bool, object | None]:
     if channel == 'sms':
-        if subscription.pending_sms_enabled is not None:
+        if include_pending and subscription.pending_sms_enabled is not None:
             enabled = bool(subscription.pending_sms_enabled)
             sku = subscription.pending_sms_sku if enabled else None
         else:
             enabled = bool(subscription.sms_addon_enabled)
             sku = subscription.sms_sku if enabled else None
     else:
-        if subscription.pending_email_enabled is not None:
+        if include_pending and subscription.pending_email_enabled is not None:
             enabled = bool(subscription.pending_email_enabled)
             sku = subscription.pending_email_sku if enabled else None
         else:
@@ -39,19 +44,43 @@ def _sku_for_interval(sku, *, channel: str, interval: str):
 
 
 def build_upcoming_renewal_preview(subscription: SchoolSubscription) -> dict:
-    """Estimate the next renewal invoice using pending plan/interval/addon changes."""
-    plan: Plan = subscription.pending_plan or subscription.plan
-    interval = subscription.pending_interval or subscription.interval
-    if interval not in SchoolSubscription.Interval.values:
-        interval = subscription.interval
+    """Estimate the bill due at the end of the period still being served.
 
-    period_start = subscription.current_period_end
-    period_end = add_billing_interval(period_start, interval)
+    Pending plan, interval, and add-on changes apply to the following period,
+    once the current one has already been invoiced.
+    """
+    current_billed = subscription.periods.filter(
+        starts_at=subscription.current_period_start,
+        ends_at=subscription.current_period_end,
+        invoice__isnull=False,
+    ).exists()
+    if current_billed:
+        plan: Plan = subscription.pending_plan or subscription.plan
+        interval = subscription.pending_interval or subscription.interval
+        if interval not in SchoolSubscription.Interval.values:
+            interval = subscription.interval
+        period_start = subscription.current_period_end
+        period_end = add_billing_interval(period_start, interval)
+        include_pending = True
+    else:
+        plan = subscription.plan
+        interval = subscription.interval
+        period_start = subscription.current_period_start
+        period_end = subscription.current_period_end
+        include_pending = False
 
     lines = build_application_invoice_lines(plan=plan, interval=interval)
 
-    sms_enabled, sms_sku = _effective_addon_state(subscription, 'sms')
-    email_enabled, email_sku = _effective_addon_state(subscription, 'email')
+    sms_enabled, sms_sku = _effective_addon_state(
+        subscription,
+        'sms',
+        include_pending=include_pending,
+    )
+    email_enabled, email_sku = _effective_addon_state(
+        subscription,
+        'email',
+        include_pending=include_pending,
+    )
     if sms_enabled:
         sms_sku = _sku_for_interval(
             sms_sku,
@@ -124,8 +153,8 @@ def build_upcoming_renewal_preview(subscription: SchoolSubscription) -> dict:
     )
 
     return {
-        'kind': 'renewal',
-        'due_at': period_start,
+        'kind': 'period',
+        'due_at': period_end,
         'period_start': period_start,
         'period_end': period_end,
         'plan_code': plan.code,
@@ -147,7 +176,7 @@ def build_upcoming_renewal_preview(subscription: SchoolSubscription) -> dict:
             }
             for line in lines
         ],
-        'includes_pending_changes': bool(
+        'includes_pending_changes': include_pending and bool(
             subscription.pending_plan_id
             or subscription.pending_interval
             or subscription.pending_sms_enabled is not None

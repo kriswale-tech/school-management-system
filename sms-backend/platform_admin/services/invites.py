@@ -12,6 +12,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 
 from accounts.models import Profile, SchoolMembership, User
 from accounts.services.memberships import link_user_to_school
+from accounts.services.phone_identity import canonical_phone, resolve_user_for_phone
 from platform_admin.models import PlatformUser, SchoolAdminInvite
 from platform_admin.services.audit import record_audit
 from schools.models import School
@@ -84,7 +85,11 @@ def create_admin_invite(
     last_name: str = '',
     ip_address: str | None = None,
 ) -> SchoolAdminInvite:
-    phone = phone_number.strip()
+    phone = canonical_phone(phone_number)
+    if phone is None:
+        raise ValidationError({
+            'phone_number': 'Invalid phone number format. Expected +233XXXXXXXXX or 0XXXXXXXXX.',
+        })
     existing_pending = SchoolAdminInvite.objects.filter(
         school=school,
         phone_number=phone,
@@ -175,11 +180,17 @@ def accept_admin_invite(*, token: str) -> dict:
         raise ValidationError({'detail': 'This invite has expired.'})
 
     school = invite.school
-    user = User.objects.filter(phone_number=invite.phone_number).first()
+    phone = canonical_phone(invite.phone_number)
+    if phone is None:
+        raise ValidationError({'phone_number': 'This invite has an invalid phone number.'})
+    if invite.phone_number != phone:
+        invite.phone_number = phone
+        invite.save(update_fields=['phone_number', 'updated_at'])
+    user = resolve_user_for_phone(phone)
     created_user = False
     if user is None:
         user = User.objects.create(
-            phone_number=invite.phone_number,
+            phone_number=phone,
             email=invite.email,
             first_name=invite.first_name,
             last_name=invite.last_name,

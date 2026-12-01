@@ -82,11 +82,31 @@ class PlatformPhase1SchoolTests(APITestCase):
         self.assertTrue(
             SchoolMembership.objects.filter(
                 school=school,
-                user__phone_number='0244111222',
+                user__phone_number='+233244111222',
                 role=User.RoleChoices.ADMIN,
                 is_active=True,
             ).exists(),
         )
+        login = self.client.post(
+            reverse('login'),
+            {'phone_number': '0244111222'},
+            format='json',
+        )
+        self.assertEqual(login.status_code, status.HTTP_200_OK, login.data)
+
+    def test_login_rewrites_a_legacy_local_phone(self):
+        User.objects.create(
+            phone_number='0244555666',
+            email='legacy@example.com',
+            is_active=True,
+        )
+        response = self.client.post(
+            reverse('login'),
+            {'phone_number': '0244555666'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertTrue(User.objects.filter(phone_number='+233244555666').exists())
 
     def test_create_school_starts_chosen_plan_and_addon(self):
         from decimal import Decimal
@@ -121,7 +141,11 @@ class PlatformPhase1SchoolTests(APITestCase):
         self.assertTrue(subscription.sms_addon_enabled)
         self.assertEqual(subscription.sms_sku.code, 'sms_monthly_standard')
         self.assertFalse(subscription.email_addon_enabled)
-        invoice = subscription.invoices.get()
+        self.assertFalse(subscription.invoices.exists())
+        from billing.services.subscriptions import open_renewal_period
+
+        _subscription, invoice = open_renewal_period(subscription=subscription)
+        self.assertEqual(invoice.due_at, invoice.period_end)
         self.assertEqual(invoice.total_ghs, Decimal('160.00'))
         self.assertTrue(invoice.lines.filter(kind=InvoiceLine.Kind.SMS_ADDON).exists())
         self.assertFalse(invoice.lines.filter(kind=InvoiceLine.Kind.DISCOUNT).exists())
@@ -275,7 +299,6 @@ class SchoolDirectoryCountTests(APITestCase):
         from accounts.tests.factories import create_user
         from billing.models import Invoice, Plan, SchoolSubscription
         from billing.services.catalog import seed_default_plans
-        from billing.services.invoices import mark_invoice_paid
         from billing.services.subscriptions import start_subscription
 
         seed_default_plans()
@@ -314,7 +337,6 @@ class SchoolDirectoryCountTests(APITestCase):
         self.assertFalse(untouched['payment_overdue'])
         self.assertEqual(untouched['admins'], [])
 
-        mark_invoice_paid(subscription.invoices.get())
         subscription.status = SchoolSubscription.Status.CANCELLED
         subscription.save(update_fields=['status', 'updated_at'])
         cancelled = self.client.get(reverse('platform-school-list'), {'search': 'Billing Academy'})

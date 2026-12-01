@@ -7,6 +7,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from billing.models import (
+    Invoice,
     InvoiceLine,
     Plan,
     SchoolSubscription,
@@ -109,10 +110,18 @@ def start_subscription(
         email_sku=email_sku,
     )
     _snapshot_subscription(subscription)
-
+    period = SubscriptionPeriod.objects.create(
+        subscription=subscription,
+        starts_at=now,
+        ends_at=period_end,
+        plan=plan,
+        interval=interval,
+    )
+    # Record which offers apply, including a complimentary first year.
+    # The invoice itself is issued when this period ends.
     lines = build_application_invoice_lines(plan=plan, interval=interval)
     lines.extend(build_addon_invoice_lines(subscription))
-    lines, redemption = apply_subscription_discount(
+    _lines, redemption = apply_subscription_discount(
         lines,
         subscription=subscription,
         period_start=now,
@@ -120,22 +129,9 @@ def start_subscription(
         interval=interval,
         apply_first_year_free=apply_first_year_free,
     )
-    invoice = create_invoice_with_lines(
-        school=school,
-        subscription=subscription,
-        period_start=now,
-        period_end=period_end,
-        lines=lines,
-        notes='Initial subscription period',
-    )
-    SubscriptionPeriod.objects.create(
-        subscription=subscription,
-        starts_at=now,
-        ends_at=period_end,
-        plan=plan,
-        interval=interval,
-        invoice=invoice,
-    )
+    from communications.services.addons import allocate_period_addons
+
+    allocate_period_addons(subscription=subscription, period=period)
 
     record_audit(
         actor=actor,
@@ -146,8 +142,8 @@ def start_subscription(
             'subscription_id': str(subscription.pk),
             'plan_code': plan.code,
             'interval': interval,
-            'invoice_id': str(invoice.pk),
-            'total_ghs': str(invoice.total_ghs),
+            'period_end': period_end.isoformat(),
+            'billed_at_period_end': True,
             'first_year_free': bool(
                 redemption and redemption.campaign.code == FIRST_YEAR_FREE_CODE
             ),
@@ -275,6 +271,36 @@ def apply_pending_changes(subscription: SchoolSubscription) -> SchoolSubscriptio
     return subscription
 
 
+def _collection_updates(subscription: SchoolSubscription, invoice: Invoice) -> list[str]:
+    """Mark a payable period invoice past due once its due date has arrived."""
+    now = timezone.now()
+    if (
+        invoice.status != Invoice.Status.PAID
+        and invoice.due_at is not None
+        and invoice.due_at <= now
+        and subscription.status == SchoolSubscription.Status.ACTIVE
+    ):
+        from platform_admin.services.settings import get_platform_settings
+
+        grace_days = get_platform_settings().subscription_grace_days
+        subscription.status = SchoolSubscription.Status.PAST_DUE
+        subscription.grace_period_ends_at = now + timedelta(days=grace_days)
+        subscription.dunning_notice_sent_at = None
+        return ['status', 'grace_period_ends_at', 'dunning_notice_sent_at']
+
+    if invoice.status == Invoice.Status.PAID and subscription.status == SchoolSubscription.Status.PAST_DUE:
+        still_open = Invoice.objects.filter(
+            subscription=subscription,
+            status=Invoice.Status.OPEN,
+        ).exclude(pk=invoice.pk).exists()
+        if not still_open:
+            subscription.status = SchoolSubscription.Status.ACTIVE
+            subscription.grace_period_ends_at = None
+            subscription.dunning_notice_sent_at = None
+            return ['status', 'grace_period_ends_at', 'dunning_notice_sent_at']
+    return []
+
+
 @transaction.atomic
 def open_renewal_period(
     *,
@@ -282,7 +308,10 @@ def open_renewal_period(
     actor=None,
     ip_address: str | None = None,
 ) -> tuple[SchoolSubscription, object]:
-    """Advance to the next period, applying pending plan/interval/addon changes."""
+    """Bill the period just served, then open the next one without charging it.
+
+    Pending plan, interval, and add-on changes take effect on the next period.
+    """
     from communications.services.addons import (
         allocate_period_addons,
         build_addon_invoice_lines,
@@ -299,64 +328,89 @@ def open_renewal_period(
         )
         .get(pk=subscription.pk)
     )
+    period = (
+        subscription.periods.filter(
+            starts_at=subscription.current_period_start,
+            ends_at=subscription.current_period_end,
+        )
+        .order_by('-created_at')
+        .first()
+    )
+    already_billed = period is not None and period.invoice_id is not None
+    if already_billed:
+        invoice = period.invoice
+    else:
+        if period is None:
+            period = (
+                subscription.periods.filter(invoice__isnull=True)
+                .order_by('-starts_at')
+                .first()
+            )
+        if period is None:
+            period = SubscriptionPeriod.objects.create(
+                subscription=subscription,
+                starts_at=subscription.current_period_start,
+                ends_at=subscription.current_period_end,
+                plan=subscription.plan,
+                interval=subscription.interval,
+            )
+        else:
+            period.starts_at = subscription.current_period_start
+            period.ends_at = subscription.current_period_end
+            period.plan = subscription.plan
+            period.interval = subscription.interval
+            period.save(
+                update_fields=['starts_at', 'ends_at', 'plan', 'interval', 'updated_at'],
+            )
+
+        lines = build_application_invoice_lines(
+            plan=subscription.plan,
+            interval=subscription.interval,
+        )
+        lines.extend(build_addon_invoice_lines(subscription))
+        lines, _redemption = apply_subscription_discount(
+            lines,
+            subscription=subscription,
+            period_start=period.starts_at,
+            period_end=period.ends_at,
+            interval=subscription.interval,
+        )
+        invoice = create_invoice_with_lines(
+            school=subscription.school,
+            subscription=subscription,
+            period_start=period.starts_at,
+            period_end=period.ends_at,
+            lines=lines,
+            notes='Subscription period',
+            mark_paid_if_zero=True,
+            due_at=period.ends_at,
+        )
+        period.invoice = invoice
+        period.save(update_fields=['invoice', 'updated_at'])
+
     subscription = apply_pending_changes(subscription)
     subscription.refresh_from_db()
-    start = subscription.current_period_end
+    start = period.ends_at
     end = add_billing_interval(start, subscription.interval)
-    lines = build_application_invoice_lines(
-        plan=subscription.plan,
-        interval=subscription.interval,
+    status_fields = _collection_updates(subscription, invoice)
+    subscription.current_period_start = start
+    subscription.current_period_end = end
+    subscription.save(
+        update_fields=[
+            'current_period_start',
+            'current_period_end',
+            *status_fields,
+            'updated_at',
+        ],
     )
-    lines.extend(build_addon_invoice_lines(subscription))
-    lines, _redemption = apply_subscription_discount(
-        lines,
-        subscription=subscription,
-        period_start=start,
-        period_end=end,
-        interval=subscription.interval,
-    )
-    invoice = create_invoice_with_lines(
-        school=subscription.school,
-        subscription=subscription,
-        period_start=start,
-        period_end=end,
-        lines=lines,
-        notes='Renewal period',
-        mark_paid_if_zero=True,
-    )
-    period = SubscriptionPeriod.objects.create(
+    next_period = SubscriptionPeriod.objects.create(
         subscription=subscription,
         starts_at=start,
         ends_at=end,
         plan=subscription.plan,
         interval=subscription.interval,
-        invoice=invoice,
     )
-    subscription.current_period_start = start
-    subscription.current_period_end = end
-    if invoice.status == invoice.Status.PAID:
-        subscription.status = SchoolSubscription.Status.ACTIVE
-        subscription.grace_period_ends_at = None
-        allocate_period_addons(
-            subscription=subscription,
-            period=period,
-            invoice=invoice,
-        )
-    else:
-        subscription.status = SchoolSubscription.Status.PAST_DUE
-        from platform_admin.services.settings import get_platform_settings
-
-        grace_days = get_platform_settings().subscription_grace_days
-        subscription.grace_period_ends_at = timezone.now() + timedelta(days=grace_days)
-    subscription.save(
-        update_fields=[
-            'current_period_start',
-            'current_period_end',
-            'status',
-            'grace_period_ends_at',
-            'updated_at',
-        ],
-    )
+    allocate_period_addons(subscription=subscription, period=next_period)
     _snapshot_subscription(subscription)
     record_audit(
         actor=actor,
@@ -367,9 +421,47 @@ def open_renewal_period(
             'period_id': str(period.pk),
             'invoice_id': str(invoice.pk),
             'total_ghs': str(invoice.total_ghs),
+            'due_at': invoice.due_at.isoformat() if invoice.due_at else None,
             'sms_addon': subscription.sms_addon_enabled,
             'email_addon': subscription.email_addon_enabled,
         },
         ip_address=ip_address,
     )
     return subscription, invoice
+
+
+def close_elapsed_subscription_periods() -> int:
+    """Issue an invoice for every current period that has already ended."""
+    now = timezone.now()
+    closed = 0
+    due_ids = list(
+        SchoolSubscription.objects.filter(
+            is_current=True,
+            current_period_end__lte=now,
+        )
+        .exclude(
+            status__in=[
+                SchoolSubscription.Status.CANCELLED,
+                SchoolSubscription.Status.EXPIRED,
+            ],
+        )
+        .values_list('pk', flat=True)
+    )
+    for subscription_id in due_ids:
+        subscription = SchoolSubscription.objects.filter(
+            pk=subscription_id,
+            is_current=True,
+        ).first()
+        guard = 0
+        while (
+            subscription is not None
+            and subscription.current_period_end <= timezone.now()
+            and guard < 36
+        ):
+            previous_end = subscription.current_period_end
+            subscription, _invoice = open_renewal_period(subscription=subscription)
+            closed += 1
+            guard += 1
+            if subscription.current_period_end <= previous_end:
+                break
+    return closed
