@@ -16,6 +16,7 @@ from fees.services.fees import (
     publish_fee_structure,
 )
 from schools.models import Term
+from schools.services.jhs_graduation import jhs_leaving_class
 from schools.services.academic_calendar import (
     _unreleased_report_count,
     expected_next_term,
@@ -152,6 +153,7 @@ def _fee_snapshot(school, target, active):
 def _placement_groups(school, active, target):
     ordered = _ordered_classes(school)
     is_year_change = active.academic_year_id != target.academic_year_id
+    leaving = jhs_leaving_class(school)
     enrollments = list(
         ClassEnrollment.objects.filter(
             term=active,
@@ -212,12 +214,25 @@ def _placement_groups(school, active, target):
         if is_year_change and destination_class is None:
             outcome = 'graduate'
             destination_stream = None
+            graduate_reason = 'year_end'
         elif matched is not None:
             outcome = 'stay' if not is_year_change else 'promote'
             destination_stream = matched
+            graduate_reason = None
         else:
             outcome = 'needs_stream'
             destination_stream = None
+            graduate_reason = None
+
+        finishes_jhs = (
+            not is_year_change
+            and leaving is not None
+            and source_class.id == leaving.id
+            and active.term == active.academic_year.jhs_last_term
+        )
+        if finishes_jhs:
+            outcome = 'graduate'
+            graduate_reason = 'jhs_last_term'
 
         if destination_class is not None:
             dest_streams.setdefault(destination_class.id, options)
@@ -234,6 +249,11 @@ def _placement_groups(school, active, target):
                 _stream_label(destination_stream) if destination_stream else None
             ),
             'outcome': outcome,
+            'graduate_reason': graduate_reason,
+            'students': [
+                {'id': _sid(row.student_id), 'name': _student_name(row.student)}
+                for row in pending
+            ] if outcome == 'graduate' else [],
             'stream_options': [
                 {'id': _sid(option.id), 'name': _stream_label(option)}
                 for option in options
@@ -608,6 +628,7 @@ def confirm_transition(
     *,
     stream_choices,
     acknowledge_warnings,
+    keep_student_ids=None,
     today=None,
 ):
     today = today or date.today()
@@ -633,26 +654,72 @@ def confirm_transition(
     if warnings and not acknowledge_warnings:
         raise ValidationError({'warnings': warnings})
 
+    keep_ids = {str(item) for item in (keep_student_ids or [])}
+    graduate_ids = {
+        str(student.id)
+        for group in resolved
+        if group['outcome'] == 'graduate'
+        for student in group['_students']
+    }
+    if keep_ids - graduate_ids:
+        raise ValidationError({
+            'keep_student_ids': 'Only pupils who are graduating can be kept in class.',
+        })
+
     created = []
+    copy_groups = []
     for group in resolved:
-        if group['outcome'] == 'graduate':
-            student_ids = [student.id for student in group['_students']]
-            Student.objects.filter(id__in=student_ids, school=school).update(is_graduated=True)
+        if group['outcome'] != 'graduate':
+            copy_groups.append(group)
+            destination_stream = group['_destination_stream']
+            for student in group['_students']:
+                enrollment = ClassEnrollment(
+                    student=student,
+                    term=target,
+                    stream=destination_stream,
+                    is_new_student=False,
+                )
+                enrollment.save()
+                created.append(enrollment)
             continue
-        destination_stream = group['_destination_stream']
-        for student in group['_students']:
+
+        graduating = [
+            student for student in group['_students']
+            if str(student.id) not in keep_ids
+        ]
+        keeping = [
+            student for student in group['_students']
+            if str(student.id) in keep_ids
+        ]
+        if graduating:
+            Student.objects.filter(
+                id__in=[student.id for student in graduating],
+                school=school,
+            ).update(is_graduated=True)
+        if not keeping:
+            continue
+
+        stream = group['_destination_stream'] or group['_source_stream']
+        copy_groups.append({
+            **group,
+            'outcome': 'stay',
+            '_students': keeping,
+            '_destination_stream': stream,
+            '_destination_class': stream.class_level,
+        })
+        for student in keeping:
             enrollment = ClassEnrollment(
                 student=student,
                 term=target,
-                stream=destination_stream,
+                stream=stream,
                 is_new_student=False,
             )
             enrollment.save()
             created.append(enrollment)
 
-    _copy_class_teachers(active, target, resolved)
-    _copy_teaching_assignments(active, target, resolved)
-    _copy_subject_groups(active, target, resolved)
+    _copy_class_teachers(active, target, copy_groups)
+    _copy_teaching_assignments(active, target, copy_groups)
+    _copy_subject_groups(active, target, copy_groups)
 
     structure = FeeStructure.objects.filter(school=school, term=target).first()
     already_applied = bool(structure and structure.status == FeeStructure.Status.APPLIED)
@@ -864,6 +931,17 @@ def transition_status(school, *, today=None):
                     f'{preview["graduate_count"]} will be marked graduated and not enrolled.'
                     if preview['graduate_count']
                     else 'No class is at the end of the school.'
+                ),
+                'done': True,
+                'href': None,
+            })
+        elif preview and preview['graduate_count']:
+            checklist.append({
+                'kind': 'graduation',
+                'title': 'Pupils leaving',
+                'summary': (
+                    f'{preview["graduate_count"]} in the final Junior High class '
+                    'will be marked graduated and not enrolled.'
                 ),
                 'done': True,
                 'href': None,

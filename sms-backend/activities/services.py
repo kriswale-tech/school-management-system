@@ -10,6 +10,7 @@ CLASS_WIDE_VERBS = (
     Activity.Verb.STUDENTS_APPROVED,
     Activity.Verb.REPORTS_RELEASED,
     Activity.Verb.CLASS_TEACHER_ASSIGNED,
+    Activity.Verb.STUDENTS_GRADUATED,
 )
 
 FEE_VERBS = (

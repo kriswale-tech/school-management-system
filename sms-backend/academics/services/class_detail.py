@@ -372,11 +372,25 @@ def get_class_students(*, school, stream_id, term=None, search=None):
     )
     stream = get_stream_for_school(school=school, stream_id=stream_id)
 
-    enrollments = (
+    enrollments = list(
         ClassEnrollment.objects.filter(term=term, stream=stream)
         .select_related('student')
         .order_by('student__last_name', 'student__first_name')
     )
+
+    from assessments.models import StudentResult
+    from schools.services.jhs_graduation import graduation_context_for_stream
+
+    released_ids = set()
+    if enrollments:
+        released_ids = set(
+            StudentResult.objects.filter(
+                term=term,
+                stream=stream,
+                student_id__in=[row.student_id for row in enrollments],
+                status=StudentResult.Status.RELEASED,
+            ).values_list('student_id', flat=True)
+        )
 
     search_term = (search or '').strip().lower()
     results = []
@@ -393,10 +407,13 @@ def get_class_students(*, school, stream_id, term=None, search=None):
             'full_name': full_name,
             'student_id': student.student_id,
             'admission_date': student.admission_date,
+            'is_graduated': student.is_graduated,
+            'report_released': student.id in released_ids,
         })
 
     return {
         'term_id': term.id,
+        'graduation': graduation_context_for_stream(school=school, stream=stream, term=term),
         'results': results,
     }
 

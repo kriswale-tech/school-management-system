@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from notifications.models import GuardianDelivery
-from notifications.services.email_context import default_app_logo_url
+from notifications.services.email_context import email_brand_context
 from notifications.services.message_templates import compose_email, compose_sms
 from notifications.services.outbound import (
     enqueue_guardian_outbound,
@@ -75,8 +75,14 @@ def _channel_set(value: str) -> set[str]:
 
 
 def resolve_channels(*, school_channels: str, parent: Parent) -> set[str]:
-    """School allow ∩ parent prefer ∩ available contact details."""
-    allowed = _channel_set(school_channels) & _channel_set(parent.notify_channel)
+    """Environment ∩ school allow ∩ parent prefer ∩ available contact details."""
+    from notifications.services.channel_policy import platform_channels
+
+    allowed = (
+        _channel_set(school_channels)
+        & _channel_set(parent.notify_channel)
+        & platform_channels()
+    )
     resolved: set[str] = set()
     if CHANNEL_SMS in allowed and (parent.phone_number or '').strip():
         resolved.add(CHANNEL_SMS)
@@ -250,7 +256,7 @@ def notify_guardians_ward_enrolled(*, student: Student, class_name: str = '') ->
                         'student_name': student_name,
                         'class_name': class_name,
                         'class_part': f' ({class_name})' if class_name else '',
-                        'app_logo_url': default_app_logo_url(),
+                        **email_brand_context(school),
                         'preheader': f'{student_name} has been enrolled at {school_name}',
                     },
                     idempotency_key=_idempotency_key(
@@ -368,7 +374,7 @@ def notify_guardians_payment_receipt(
                         'amount': amount,
                         'receipt_number': receipt_number,
                         'receipt_url': receipt_url,
-                        'app_logo_url': default_app_logo_url(),
+                        **email_brand_context(school),
                         'preheader': f'Payment of GHS {amount} received for {student_name}',
                     },
                     idempotency_key=_idempotency_key(
@@ -518,7 +524,7 @@ def plan_guardians_debt_reminder(
                         'all_time': all_time,
                         'terms_owed': terms_owed,
                         'terms_summary': terms_summary or 'multiple terms',
-                        'app_logo_url': default_app_logo_url(),
+                        **email_brand_context(school),
                         'preheader': preheader,
                     },
                     idempotency_key=_idempotency_key(
@@ -640,7 +646,7 @@ def plan_guardians_report_ready(
                         'student_name': student_name,
                         'term_label': term_label,
                         'report_url': report_url,
-                        'app_logo_url': default_app_logo_url(),
+                        **email_brand_context(school),
                         'preheader': f'{student_name}\'s report is ready',
                     },
                     idempotency_key=_idempotency_key(
@@ -787,7 +793,7 @@ def plan_guardians_next_term_fees(
                         'total_display': total_display,
                         'items': item_rows,
                         'schedule_url': schedule_url,
-                        'app_logo_url': default_app_logo_url(),
+                        **email_brand_context(school),
                         'preheader': (
                             f'Fees for {student_name} total GHS {total_display}'
                         ),

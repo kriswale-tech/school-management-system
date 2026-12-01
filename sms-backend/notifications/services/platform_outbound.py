@@ -158,6 +158,25 @@ def record_otp_email(*, email: str, ok: bool = True, error_message: str = ''):
     )
 
 
+def record_staff_sms(*, notification, phone_number: str, body: str, provider_payload=None, ok: bool = True):
+    return record_platform_outbound(
+        purpose=PlatformOutboundDelivery.Purpose.STAFF_SMS,
+        channel=PlatformOutboundDelivery.Channel.SMS,
+        provider=PlatformOutboundDelivery.Provider.ARKESEL,
+        status=(
+            PlatformOutboundDelivery.Status.SUBMITTED
+            if ok
+            else PlatformOutboundDelivery.Status.FAILED
+        ),
+        school=getattr(notification, 'school', None),
+        recipient_address=phone_number,
+        provider_message_id=arkesel_message_id(provider_payload),
+        body=body,
+        idempotency_key=f'platform:staff_sms:{notification.pk}',
+        metadata={'event_type': getattr(notification, 'event_type', '')},
+    )
+
+
 def record_staff_email(*, notification, email: str, ok: bool = True, error_message: str = ''):
     return record_platform_outbound(
         purpose=PlatformOutboundDelivery.Purpose.STAFF_EMAIL,

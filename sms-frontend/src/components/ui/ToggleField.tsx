@@ -3,6 +3,7 @@ import { mergeClasses } from '@/utils'
 
 export type ToggleFieldProps = Omit<React.ComponentProps<'input'>, 'type'> & {
   children?: ReactNode
+  description?: ReactNode
   error?: string
   className?: string
   wrapperClassName?: string
@@ -10,12 +11,26 @@ export type ToggleFieldProps = Omit<React.ComponentProps<'input'>, 'type'> & {
 }
 
 const ToggleField = forwardRef<HTMLInputElement, ToggleFieldProps>(function ToggleField(
-  { children, error, className, wrapperClassName, labelClassName, id: idProp, disabled, ...props },
+  {
+    children,
+    description,
+    error,
+    className,
+    wrapperClassName,
+    labelClassName,
+    id: idProp,
+    disabled,
+    ...props
+  },
   ref,
 ) {
   const generatedId = useId()
   const id = idProp ?? generatedId
+  const descriptionId = `${id}-description`
   const errorId = `${id}-error`
+  const describedBy = [description ? descriptionId : null, error ? errorId : null]
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <div className={mergeClasses('flex flex-col gap-1.5', wrapperClassName)}>
@@ -35,7 +50,7 @@ const ToggleField = forwardRef<HTMLInputElement, ToggleFieldProps>(function Togg
             role="switch"
             disabled={disabled}
             aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
+            aria-describedby={describedBy || undefined}
             className={mergeClasses(
               'peer absolute inset-0 z-10 size-full cursor-pointer appearance-none opacity-0',
               'disabled:cursor-not-allowed',
@@ -65,6 +80,12 @@ const ToggleField = forwardRef<HTMLInputElement, ToggleFieldProps>(function Togg
         </span>
         {children ? <span className="leading-5">{children}</span> : null}
       </label>
+
+      {description ? (
+        <p id={descriptionId} className="pl-14 text-sm leading-5 text-slate-500">
+          {description}
+        </p>
+      ) : null}
 
       {error ? (
         <p id={errorId} role="alert" className="text-sm text-red-600">

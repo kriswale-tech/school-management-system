@@ -8,6 +8,7 @@ Project status and reference docs for the SMS monorepo (`sms-backend` + `sms-fro
 | --- | --- |
 | [platform-admin-billing-architecture-v4.md](./platform-admin-billing-architecture-v4.md) | **Source of truth:** Platform Admin & SaaS billing v4 (locked) + v4.1 Messages/communications extension — plans, capacity, proration, credit ledger, provider economics |
 | [platform-admin-schools.md](./platform-admin-schools.md) | Platform admin school directory: summary counts, list columns, overdue, and the create-school modal |
+| [2026-12-01.md](./2026-12-01.md) | 1 Dec 2026: Junior High last term, channel switches, link lifetimes, subscription mail, and the work shipped after 20 Nov |
 | [2026-11-20.md](./2026-11-20.md) | 20 Nov 2026: data migration, all-debt reminders, and live Amazon SES usage plus a test send |
 | [migration.md](./migration.md) | Bringing in pupils, old classes, opening balances, and fee history |
 | [2026-11-15.md](./2026-11-15.md) | 15 Nov 2026: remaining work. Next is onboarding a school that already has pupils |
@@ -34,4 +35,4 @@ Related backend-only notes live under [`sms-backend/docs/`](../sms-backend/docs/
 
 URL tab conventions for page-level panels are summarized in [HOW_IT_WORKS.md](./HOW_IT_WORKS.md) (§ URL tabs).
 
-**Last reviewed:** 2026-11-20
+**Last reviewed:** 2026-12-01

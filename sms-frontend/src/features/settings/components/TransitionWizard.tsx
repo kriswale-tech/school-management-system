@@ -30,6 +30,7 @@ const draftKey = (termId: string) => `sms-transition-draft:${termId}`
 type TransitionDraft = {
   step: string
   streamChoices: Record<string, string>
+  keepStudentIds?: string[]
 }
 
 const readDraft = (termId: string): TransitionDraft | null => {
@@ -77,6 +78,26 @@ const pruneStreamChoices = (
   return next
 }
 
+const graduateStudentIds = (placements: TransitionPlacement[]) => {
+  const ids = new Set<string>()
+  for (const row of placements) {
+    if (row.outcome !== 'graduate') continue
+    for (const student of row.students ?? []) ids.add(student.id)
+  }
+  return ids
+}
+
+const pupilsIntro = (preview: TransitionPreview) => {
+  const early = preview.placements.find((row) => row.graduate_reason === 'jhs_last_term')
+  if (early) {
+    return `${early.source_class_name} has reached its last term. Those pupils graduate and do not enter the next term. Everyone else stays in the same class. Tick anyone who is repeating so they stay.`
+  }
+  if (preview.is_year_change) {
+    return 'Each class moves to the next class. Pupils in the last class are marked graduated. Tick anyone who is repeating so they stay in that class.'
+  }
+  return 'Everyone stays in the same class for the next term.'
+}
+
 const outcomeLine = (row: TransitionPlacement) => {
   if (row.outcome === 'graduate') {
     return (
@@ -121,6 +142,7 @@ const TransitionWizard = ({ open, onClose }: TransitionWizardProps) => {
   })
   const [draftStep, setDraftStep] = useState('Pupils')
   const [streamChoices, setStreamChoices] = useState<Record<string, string>>({})
+  const [keepStudentIds, setKeepStudentIds] = useState<string[]>([])
   const [acknowledge, setAcknowledge] = useState(false)
   const [extraWarnings, setExtraWarnings] = useState<string[]>([])
   const [hydratedTermId, setHydratedTermId] = useState<string | null>(null)
@@ -143,11 +165,20 @@ const TransitionWizard = ({ open, onClose }: TransitionWizardProps) => {
     () => (data ? pruneStreamChoices(streamChoices, data.placements) : streamChoices),
     [data, streamChoices],
   )
+  const effectiveKeepIds = useMemo(() => {
+    if (!data) return keepStudentIds
+    const allowed = graduateStudentIds(data.placements)
+    return keepStudentIds.filter((id) => allowed.has(id))
+  }, [data, keepStudentIds])
 
   useEffect(() => {
     if (!data?.term_id || hydratedTermId !== data.term_id) return
-    writeDraft(data.term_id, { step: stepName, streamChoices: effectiveStreamChoices })
-  }, [data?.term_id, hydratedTermId, stepName, effectiveStreamChoices])
+    writeDraft(data.term_id, {
+      step: stepName,
+      streamChoices: effectiveStreamChoices,
+      keepStudentIds: effectiveKeepIds,
+    })
+  }, [data?.term_id, hydratedTermId, stepName, effectiveStreamChoices, effectiveKeepIds])
   const warnings = [...(data?.warnings ?? []), ...extraWarnings.filter(
     (warning) => !(data?.warnings ?? []).includes(warning),
   )]
@@ -163,12 +194,14 @@ const TransitionWizard = ({ open, onClose }: TransitionWizardProps) => {
           source_stream_id,
           destination_stream_id,
         })),
+        keep_student_ids: effectiveKeepIds,
       }),
     onSuccess: (calendar) => {
       if (data?.term_id) clearDraft(data.term_id)
       setHydratedTermId(null)
       setDraftStep('Pupils')
       setStreamChoices({})
+      setKeepStudentIds([])
       setAcknowledge(false)
       queryClient.setQueryData([ACADEMIC_CALENDAR_QUERY_KEY], calendar)
       void queryClient.invalidateQueries({ queryKey: ['academicYearAndTerm'] })
@@ -203,9 +236,12 @@ const TransitionWizard = ({ open, onClose }: TransitionWizardProps) => {
     if (draft) {
       setDraftStep(draft.step)
       setStreamChoices(pruneStreamChoices(draft.streamChoices, data.placements))
+      const allowed = graduateStudentIds(data.placements)
+      setKeepStudentIds((draft.keepStudentIds ?? []).filter((id) => allowed.has(id)))
     } else if (hydratedTermId !== null) {
       setDraftStep('Pupils')
       setStreamChoices({})
+      setKeepStudentIds([])
       setAcknowledge(false)
       setExtraWarnings([])
     }
@@ -228,7 +264,19 @@ const TransitionWizard = ({ open, onClose }: TransitionWizardProps) => {
           <p className="text-xs uppercase tracking-wide text-slate-500">
             Step {stepIndex + 1} of {steps.length}: {stepName}
           </p>
-          {stepName === 'Pupils' ? <PupilsStep preview={data} /> : null}
+          {stepName === 'Pupils' ? (
+            <PupilsStep
+              preview={data}
+              keepStudentIds={effectiveKeepIds}
+              onToggleKeep={(studentId) => {
+                setKeepStudentIds((current) => (
+                  current.includes(studentId)
+                    ? current.filter((id) => id !== studentId)
+                    : [...current, studentId]
+                ))
+              }}
+            />
+          ) : null}
           {stepName === 'Streams' ? (
             <StreamsStep
               placements={data.placements}
@@ -242,6 +290,7 @@ const TransitionWizard = ({ open, onClose }: TransitionWizardProps) => {
           {stepName === 'Confirm' ? (
             <ConfirmStep
               preview={data}
+              keptCount={effectiveKeepIds.length}
               warnings={warnings}
               acknowledge={acknowledge}
               onAcknowledge={setAcknowledge}
@@ -292,13 +341,17 @@ const TransitionWizard = ({ open, onClose }: TransitionWizardProps) => {
   )
 }
 
-const PupilsStep = ({ preview }: { preview: TransitionPreview }) => (
+const PupilsStep = ({
+  preview,
+  keepStudentIds,
+  onToggleKeep,
+}: {
+  preview: TransitionPreview
+  keepStudentIds: string[]
+  onToggleKeep: (_studentId: string) => void
+}) => (
   <div className="space-y-3">
-    <p className="text-sm text-slate-600">
-      {preview.is_year_change
-        ? 'Each class moves to the next class. Pupils in the last class are marked graduated.'
-        : 'Everyone stays in the same class for the next term.'}
-    </p>
+    <p className="text-sm text-slate-600">{pupilsIntro(preview)}</p>
     {preview.placements.length === 0 ? (
       <p className="text-sm text-slate-500">No pupils are waiting to move.</p>
     ) : (
@@ -306,6 +359,20 @@ const PupilsStep = ({ preview }: { preview: TransitionPreview }) => (
         {preview.placements.map((row) => (
           <li key={row.source_stream_id} className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800">
             {outcomeLine(row)}
+            {row.outcome === 'graduate' && (row.students ?? []).length > 0 ? (
+              <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto border-t border-slate-100 pt-2">
+                {(row.students ?? []).map((student) => (
+                  <li key={student.id}>
+                    <CheckboxField
+                      checked={keepStudentIds.includes(student.id)}
+                      onChange={() => onToggleKeep(student.id)}
+                    >
+                      {student.name} is repeating
+                    </CheckboxField>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -406,15 +473,19 @@ const FeesStep = ({
 
 const ConfirmStep = ({
   preview,
+  keptCount,
   warnings,
   acknowledge,
   onAcknowledge,
 }: {
   preview: TransitionPreview
+  keptCount: number
   warnings: string[]
   acknowledge: boolean
   onAcknowledge: (_value: boolean) => void
-}) => (
+}) => {
+  const graduating = Math.max(preview.graduate_count - keptCount, 0)
+  return (
   <div className="space-y-3">
     <p className="text-sm text-slate-700">
       {preview.term_label} becomes the current term. Past marks and bills stay on the term you are leaving.
@@ -424,9 +495,10 @@ const ConfirmStep = ({
         ? `Fees for ${preview.term_label ?? 'this term'} are already applied and locked. Newly placed pupils will be billed from that list.`
         : `Opening applies the fee list for ${preview.term_label ?? 'this term'} and locks it. Edit those items in Fees settings before you open if anything still needs to change.`}
     </p>
-    {preview.graduate_count > 0 ? (
+    {graduating > 0 ? (
       <p className="text-sm text-slate-700">
-        {preview.graduate_count} will be marked graduated and will not be enrolled.
+        {graduating} will be marked graduated and will not be enrolled.
+        {keptCount > 0 ? ` ${keptCount} will stay in class.` : ''}
       </p>
     ) : null}
     {warnings.length > 0 ? (
@@ -442,6 +514,7 @@ const ConfirmStep = ({
       </>
     ) : null}
   </div>
-)
+  )
+}
 
 export default TransitionWizard

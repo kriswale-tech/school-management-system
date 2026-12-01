@@ -1,14 +1,15 @@
 """Create in-app notification rows for one or more memberships."""
 
-from django.conf import settings
 from django.db import transaction
 
 from notifications.models import Notification
 
 
 def _queue_email_if_needed(notification: Notification) -> None:
-    """Mark pending and enqueue Celery delivery when email is configured + present."""
-    if not getattr(settings, 'EMAIL_ENABLED', False):
+    """Mark pending and enqueue Celery delivery when this school may email staff."""
+    from notifications.services.channel_policy import EMAIL, effective_staff_channels
+
+    if EMAIL not in effective_staff_channels(notification.school):
         return
 
     email = (getattr(notification.recipient.user, 'email', None) or '').strip()
@@ -24,6 +25,27 @@ def _queue_email_if_needed(notification: Notification) -> None:
         from notifications.tasks import deliver_notification_email_task
 
         deliver_notification_email_task.delay(notification_id)
+
+    transaction.on_commit(enqueue)
+
+
+def _queue_sms_if_needed(notification: Notification) -> None:
+    """Text the same notice when this school may SMS staff and a phone is on file."""
+    from notifications.services.channel_policy import SMS, effective_staff_channels
+
+    if SMS not in effective_staff_channels(notification.school):
+        return
+
+    phone = (getattr(notification.recipient.user, 'phone_number', None) or '').strip()
+    if not phone:
+        return
+
+    notification_id = str(notification.id)
+
+    def enqueue():
+        from notifications.services.staff_sms import deliver_notification_sms
+
+        deliver_notification_sms(notification_id)
 
     transaction.on_commit(enqueue)
 
@@ -69,6 +91,7 @@ def notify(
         email_status=Notification.EmailStatus.SKIPPED,
     )
     _queue_email_if_needed(notification)
+    _queue_sms_if_needed(notification)
     return notification
 
 

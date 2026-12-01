@@ -12,16 +12,15 @@ import {
 } from 'react-hook-form'
 import ChoicePillGroup from '@/components/shared/ChoicePillGroup'
 import { Button, FormLabel, InputField, SearchAndSelect, SelectField } from '@/components/ui'
+import NotifyChannelSelect from '@/features/settings/NotifyChannelSelect'
 import { getParents } from '@/features/students/services'
 import type { Parent } from '@/features/students/types'
 import {
   DEFAULT_GUARDIAN,
   GUARDIAN_MODE_OPTIONS,
-  NOTIFY_CHANNEL_OPTIONS,
   RELATIONSHIP_OPTIONS,
 } from '../constants'
 import type { GuardianMode, StudentFormValues } from '../types'
-import type { GuardianNotifyChannel } from '@/features/students/types'
 
 type GuardianInfoStepProps = {
   register: UseFormRegister<StudentFormValues>
@@ -259,10 +258,9 @@ const GuardianCard = ({
           name={`guardians.${index}.notify_channel`}
           control={control}
           render={({ field: notifyField }) => (
-            <SelectField
-              options={[...NOTIFY_CHANNEL_OPTIONS]}
+            <NotifyChannelSelect
               value={notifyField.value}
-              onChange={(value) => notifyField.onChange(value as GuardianNotifyChannel)}
+              onChange={notifyField.onChange}
               onBlur={notifyField.onBlur}
               error={guardianErrors?.notify_channel?.message}
             />

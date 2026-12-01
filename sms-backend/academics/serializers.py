@@ -86,11 +86,24 @@ class ClassStudentSerializer(serializers.Serializer):
     full_name = serializers.CharField()
     student_id = serializers.CharField()
     admission_date = serializers.DateField()
+    is_graduated = serializers.BooleanField(required=False, default=False)
+    report_released = serializers.BooleanField(required=False, default=False)
+
+
+class ClassGraduationSerializer(serializers.Serializer):
+    enabled = serializers.BooleanField()
+    class_name = serializers.CharField()
+    term_name = serializers.CharField()
 
 
 class ClassStudentListSerializer(serializers.Serializer):
     term_id = serializers.UUIDField()
+    graduation = ClassGraduationSerializer(allow_null=True, required=False, default=None)
     results = ClassStudentSerializer(many=True)
+
+
+class GraduateClassStudentsSerializer(serializers.Serializer):
+    student_ids = serializers.ListField(child=serializers.UUIDField(), allow_empty=False)
 
 
 class ClassSubjectRowSerializer(serializers.Serializer):

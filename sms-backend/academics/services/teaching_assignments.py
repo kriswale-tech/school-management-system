@@ -106,6 +106,7 @@ def _class_roster_queryset(*, assignment: TeachingAssignment):
     queryset = ClassEnrollment.objects.filter(
         term=term,
         class_level_id=assignment.class_subject.class_level_id,
+        student__is_graduated=False,
     ).select_related('student')
 
     if assignment.stream_id:

@@ -39,6 +39,28 @@ export async function seedPlans() {
   return data
 }
 
+export type MissingSubscriptions = {
+  count: number
+  schools: { id: string; name: string }[]
+}
+
+export async function listSchoolsMissingSubscription() {
+  const { data } = await api.get<MissingSubscriptions>('/platform/billing/subscriptions/missing/')
+  return data
+}
+
+export type ComplimentaryGrant = {
+  created: number
+  schools: { id: string; name: string }[]
+}
+
+export async function grantComplimentarySubscriptions() {
+  const { data } = await api.post<ComplimentaryGrant>(
+    '/platform/billing/subscriptions/grant-first-year/',
+  )
+  return data
+}
+
 export async function listAddonSkus() {
   const { data } = await api.get<AddonSku[]>('/platform/communications/skus/')
   return data
@@ -56,6 +78,40 @@ export async function patchAddonSku(id: string, payload: Partial<AddonSkuInput>)
 
 export async function deleteAddonSku(id: string) {
   await api.delete(`/platform/communications/skus/${id}/`)
+}
+
+export type DunningNotice = {
+  id: string
+  purpose: string
+  recipient_address: string
+  status: string
+  error_message: string
+  provider_message_id: string
+  created_at: string
+}
+
+export type DunningMail = {
+  purpose: string | null
+  failed_recipients: string[]
+  needs_confirm_to_resend_all: boolean
+  notices: DunningNotice[]
+}
+
+export async function getSchoolDunningMail(schoolId: string) {
+  const { data } = await api.get<DunningMail>(`/platform/billing/schools/${schoolId}/dunning-mail/`)
+  return data
+}
+
+export async function resendSchoolDunningMail(schoolId: string, includeSuccessful = false) {
+  const { data } = await api.post<{
+    accepted: number
+    failed: number
+    skipped: number
+    summary: DunningMail
+  }>(`/platform/billing/schools/${schoolId}/dunning-mail/`, {
+    include_successful: includeSuccessful,
+  })
+  return data
 }
 
 export async function getSchoolSubscription(schoolId: string) {

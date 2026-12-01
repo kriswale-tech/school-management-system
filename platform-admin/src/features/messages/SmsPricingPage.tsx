@@ -22,6 +22,7 @@ import {
 import { errorMessage, formatDate, formatDateTime, formatUnitPrice, formatUnits } from './lib'
 import { calculateSms, createSmsEncoding, listSmsEncodingHistory, listSmsEncodings } from './services'
 import { useMessagesAccess } from './permissions'
+import SeedDefaultPricesButton from './SeedDefaultPricesButton'
 import type { SmsEncoding, SmsEncodingConfig, SmsEncodingConfigInput } from './types'
 
 const ENCODING_LABEL: Record<SmsEncoding, string> = {
@@ -146,9 +147,12 @@ export default function SmsPricingPage() {
         description="Segment limits and unit economics are versioned. Editing never rewrites history — it creates a new active version and closes the previous one."
         actions={
           canWrite && (
-            <PrimaryButton onClick={() => setShowForm((v) => !v)}>
-              {showForm ? 'Cancel' : 'New version'}
-            </PrimaryButton>
+            <>
+              <SeedDefaultPricesButton />
+              <PrimaryButton onClick={() => setShowForm((v) => !v)}>
+                {showForm ? 'Cancel' : 'New version'}
+              </PrimaryButton>
+            </>
           )
         }
       />

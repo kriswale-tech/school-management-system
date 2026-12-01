@@ -9,10 +9,17 @@ import {
   createNextAcademicYear,
   getAcademicYearCalendar,
   updateAcademicYearDates,
+  updateJhsLastTerm,
 } from '../services'
 import type { AcademicYearCalendar, AcademicYearStatus, CalendarYear, TermKey } from '../types'
 import SettingsSection from './SettingsSection'
 import { useTransitionWizard } from '../hooks/useTransitionWizard'
+
+const LAST_TERM_OPTIONS: { term: TermKey; label: string }[] = [
+  { term: 'first_term', label: 'First term' },
+  { term: 'second_term', label: 'Second term' },
+  { term: 'third_term', label: 'Third term' },
+]
 
 const STATUS_LABEL: Record<AcademicYearStatus, string> = {
   past: 'Past',
@@ -116,6 +123,20 @@ const AcademicYearSection = () => {
     void queryClient.invalidateQueries({ queryKey: ['academicYearAndTerm'] })
   }
 
+  const { mutate: saveLastTerm, isPending: isSavingLastTerm } = useMutation({
+    mutationFn: (term: TermKey) => {
+      if (!selectedYear) return Promise.reject(new Error('Choose an academic year first.'))
+      return updateJhsLastTerm(selectedYear.id, term)
+    },
+    onSuccess: (calendar) => {
+      storeCalendar(calendar)
+      toast.success('Last term saved')
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, 'Unable to save the last term'))
+    },
+  })
+
   const { mutate: saveDates, isPending: isSaving } = useMutation({
     mutationFn: (payload: { yearId?: string; label: string; terms: DraftTerm[] }) => {
       const body = toPayload(payload.label, payload.terms)
@@ -186,6 +207,46 @@ const AcademicYearSection = () => {
               </Button>
             ) : null}
           </div>
+
+          {selectedYear && data.jhs_leaving_class ? (
+            <div className="rounded-lg border border-slate-200 bg-white p-4">
+              <FormLabel label={`${data.jhs_leaving_class.name} last term`} />
+              <p className="mt-1 text-sm text-slate-500">
+                Pupils in this class graduate when the next term opens after this one.
+                They stay on this term’s roll until then, and fee reminders still go out if they owe.
+              </p>
+              {selectedYear.status === 'past' ? (
+                <p className="mt-3 text-sm text-slate-800">
+                  {LAST_TERM_OPTIONS.find((option) => option.term === selectedYear.jhs_last_term)?.label}
+                </p>
+              ) : (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {LAST_TERM_OPTIONS.map((option) => {
+                    const selected = selectedYear.jhs_last_term === option.term
+                    return (
+                      <button
+                        key={option.term}
+                        type="button"
+                        aria-pressed={selected}
+                        disabled={isSavingLastTerm}
+                        onClick={() => {
+                          if (!selected) saveLastTerm(option.term)
+                        }}
+                        className={mergeClasses(
+                          'rounded-full border px-3 py-1.5 text-sm transition',
+                          selected
+                            ? 'border-sky-600 bg-sky-50 text-sky-800'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          ) : null}
 
           {selectedYear ? (
             <YearTerms

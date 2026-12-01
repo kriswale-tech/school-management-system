@@ -36,7 +36,7 @@ This document records the deployment setup and the operational choices made for 
 ## Production upload storage
 
 - Production migration uploads resolve to Cloudflare R2 bucket `schoolassist-prod-files`, under the `migration/` prefix. Runtime inspection confirmed `MIGRATION_FILE_STORAGE=r2`, private cache control (`private, no-store`), no public ACL, and signed URL support; application downloads are served through the authenticated migration API.
-- Migration files are deleted after a fully saved import. Rejected/failed migration uploads carry a 30-day `retention_until` value; the R2 lifecycle rule for this prefix still needs to be confirmed/configured so abandoned objects are physically removed.
+- A rejected migration upload keeps its filename and rejection reason, but the original spreadsheet is deleted immediately. An import still in progress keeps its private R2 file until the import is fully saved; then the file is deleted. Migration `0007` removes the obsolete 30-day `retention_until` field and is applied in production. No timer or lifecycle rule is needed for rejected migration uploads.
 - Student and teacher bulk-import failure spreadsheets contain row data and failure reasons. Keep them available for 24 hours, then delete them. They remain on private local disk, backed by a dedicated Docker volume shared by the backend and Celery worker so deploys do not discard them early; Celery Beat schedules hourly cleanup, while download requests also reject and remove an expired file.
 - The bulk-import failure volume is temporary operational data, not a backup. No R2 lifecycle rule is needed for these exports under this policy.
 

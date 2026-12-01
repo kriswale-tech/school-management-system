@@ -366,15 +366,29 @@ def list_parents_for_school(*, school):
     return Parent.objects.filter(school=school).order_by('name')
 
 
+def _normalized_notify_channel(value: str) -> str:
+    from notifications.services.channel_policy import (
+        ChannelNotAvailable,
+        normalize_parent_channel,
+    )
+
+    if value not in Parent.NotifyChannel.values:
+        raise ValidationError({'notify_channel': 'Invalid notification channel.'})
+    try:
+        return normalize_parent_channel(value)
+    except ChannelNotAvailable as exc:
+        raise ValidationError({'notify_channel': str(exc)}) from exc
+
+
 def _get_or_create_parent(*, school, guardian):
     try:
         phone = format_phone_number(guardian['phone_number'])
     except ValueError as exc:
         raise ValidationError({'phone_number': str(exc)}) from exc
 
-    notify_channel = guardian.get('notify_channel') or Parent.NotifyChannel.BOTH
-    if notify_channel not in Parent.NotifyChannel.values:
-        notify_channel = Parent.NotifyChannel.BOTH
+    notify_channel = _normalized_notify_channel(
+        guardian.get('notify_channel') or Parent.NotifyChannel.BOTH,
+    )
 
     parent, created = Parent.objects.get_or_create(
         school=school,
@@ -410,7 +424,8 @@ def _resolve_parent(*, school, guardian):
         if parent is None:
             raise ValidationError({'parent_id': 'Parent not found in this school.'})
         notify_channel = guardian.get('notify_channel')
-        if notify_channel and notify_channel in Parent.NotifyChannel.values:
+        if notify_channel:
+            notify_channel = _normalized_notify_channel(notify_channel)
             if parent.notify_channel != notify_channel:
                 parent.notify_channel = notify_channel
                 parent.save(update_fields=['notify_channel', 'updated_at'])
@@ -951,7 +966,8 @@ def add_student_guardian(*, school, student_id, guardian):
         raise ValidationError({'detail': 'This guardian is already linked to the student.'})
 
     notify_channel = guardian.get('notify_channel')
-    if notify_channel and notify_channel in Parent.NotifyChannel.values:
+    if notify_channel:
+        notify_channel = _normalized_notify_channel(notify_channel)
         if parent.notify_channel != notify_channel:
             parent.notify_channel = notify_channel
             parent.save(update_fields=['notify_channel', 'updated_at'])
@@ -995,8 +1011,7 @@ def update_student_guardian(*, school, student_id, link_id, actor=None, **fields
                     'phone_number': 'Another parent in this school already uses this phone number.',
                 })
         elif key == 'notify_channel':
-            if value not in Parent.NotifyChannel.values:
-                raise ValidationError({'notify_channel': 'Invalid notification channel.'})
+            value = _normalized_notify_channel(value)
         elif isinstance(value, str) and key != 'email':
             value = value.strip()
         elif key == 'email' and isinstance(value, str):

@@ -5,6 +5,7 @@ from platform_admin.models import (
     PlatformSettings,
     PlatformUser,
     SchoolAdminInvite,
+    SchoolChannelPolicy,
 )
 
 
@@ -21,8 +22,27 @@ class PlatformSettingsAdmin(admin.ModelAdmin):
     list_display = (
         'public_school_registration_enabled',
         'subscription_grace_days',
+        'login_sms_enabled',
+        'login_email_enabled',
+        'staff_notify_sms_enabled',
+        'staff_notify_email_enabled',
+        'receipt_link_days',
+        'report_link_days',
+        'fee_schedule_link_days',
         'updated_at',
     )
+
+
+@admin.register(SchoolChannelPolicy)
+class SchoolChannelPolicyAdmin(admin.ModelAdmin):
+    list_display = (
+        'school',
+        'login_sms_enabled',
+        'login_email_enabled',
+        'staff_notify_sms_enabled',
+        'staff_notify_email_enabled',
+    )
+    search_fields = ('school__name',)
 
 
 @admin.register(PlatformAuditLog)

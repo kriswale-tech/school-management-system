@@ -6,6 +6,7 @@ import type {
   AcademicYearSchedulePayload,
   SchoolAlert,
   SchoolSettings,
+  TermKey,
   TransitionConfirmPayload,
   TransitionPreview,
   TransitionStatus,
@@ -47,6 +48,14 @@ export const updateAcademicYearDates = async (yearId: string, payload: AcademicY
   const response = await api.patch<AcademicYearCalendar>(
     `/schools/settings/academic-years/${yearId}/`,
     payload,
+  )
+  return response.data
+}
+
+export const updateJhsLastTerm = async (yearId: string, jhsLastTerm: TermKey) => {
+  const response = await api.patch<AcademicYearCalendar>(
+    `/schools/settings/academic-years/${yearId}/jhs-last-term/`,
+    { jhs_last_term: jhsLastTerm },
   )
   return response.data
 }

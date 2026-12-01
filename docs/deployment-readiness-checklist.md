@@ -21,7 +21,8 @@ This is the working deployment checklist for the repository. The VPS layout is o
 - [x] Frontend deployment retains the current release and three previous releases per frontend/environment. VPS image cleanup removes unused SchoolAssist backend image tags after successful deployment while preserving images used by containers.
 - [x] GHCR retention keeps up to four environment-tagged backend image versions per stage. The repository already has Admin access to the package; legacy SHA-only versions are left untouched.
 - [x] Confirm production `MIGRATION_FILE_STORAGE=r2`; runtime resolves to private R2 bucket `schoolassist-prod-files` under the `migration/` prefix.
-- [ ] Deploy the 24-hour bulk-import failure-file retention policy: persistent private Docker volume plus hourly cleanup task. Confirm/configure R2 lifecycle cleanup for rejected migration uploads retained for 30 days.
+- [x] Deploy the 24-hour bulk-import failure-file retention policy: persistent private Docker volume plus hourly cleanup task. Worker registration and shared-volume mounts confirmed in production.
+- [x] Rejected migration uploads keep their filename and reason while the spreadsheet is deleted immediately. In-progress uploads remain in private R2 until saved. Migration `0007` removes the obsolete retention field and is applied in production; the rejected-upload test passed.
 - [x] `.github/workflows/deploy.yml` is called from CI; dev and production deployments have succeeded, and both frontend release links are verified during deployment.
 - [ ] Update `docs/STATUS.md` after deployment work is finalized; its older status notes are not the deployment source of truth.
 
@@ -81,7 +82,7 @@ This is the working deployment checklist for the repository. The VPS layout is o
 ### 5. Secrets, providers, and credential rotation
 
 - [ ] Generate a unique high-entropy Django `SECRET_KEY` per environment. Store actual credentials in `~/school-management-system/dev/.env.dev` and `~/school-management-system/prod/.env.prod` on the VPS, with restrictive file permissions; keep deploy credentials in GitHub secrets.
-- [ ] Create distinct, least-privilege R2 credentials and private buckets for reports/receipts and migration files; `MIGRATION_FILE_STORAGE=r2` is configured and verified in production. Confirm lifecycle cleanup for rejected migration uploads; deploy the 24-hour persistent-volume cleanup policy for bulk-import failure exports.
+- [ ] Create distinct, least-privilege R2 credentials and private buckets for reports/receipts and migration files; `MIGRATION_FILE_STORAGE=r2` is configured and verified in production. Rejected migration spreadsheets are deleted immediately, and the 24-hour persistent-volume cleanup policy for bulk-import failure exports is deployed.
 - [ ] Configure Cloudinary credentials/folders separately; verify upload preset security, signed/unsigned behavior, and access controls.
 - [ ] Verify SES sending domain, production access, sender identity, configuration set and SNS event subscription. Test invite, OTP/email fallback, guardian message, bounce/complaint handling, and suppression behavior.
 - [ ] Configure Arkesel production SMS sender/key and delivery-status webhook. Test login OTP, signup OTP (still noted as DEBUG-only in docs; verify current implementation), batch messaging, and failure/retry behavior.

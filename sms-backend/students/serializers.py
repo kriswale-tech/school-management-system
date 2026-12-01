@@ -122,6 +122,17 @@ class GuardianInputSerializer(serializers.Serializer):
     relationship = serializers.ChoiceField(choices=StudentParent.RelationshipChoices.choices)
 
     def validate(self, attrs):
+        if 'notify_channel' in attrs:
+            from notifications.services.channel_policy import (
+                ChannelNotAvailable,
+                normalize_parent_channel,
+            )
+
+            try:
+                attrs['notify_channel'] = normalize_parent_channel(attrs['notify_channel'])
+            except ChannelNotAvailable as exc:
+                raise serializers.ValidationError({'notify_channel': str(exc)}) from exc
+
         parent_id = attrs.get('parent_id')
         if parent_id:
             result = {

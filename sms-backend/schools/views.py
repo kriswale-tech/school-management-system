@@ -11,6 +11,7 @@ from schools.models import AcademicYear
 from schools.serializers import (
     AcademicYearCalendarSerializer,
     AcademicYearScheduleSerializer,
+    JhsLastTermSerializer,
     SchoolAlertSerializer,
     SchoolProfileUpdateSerializer,
     SchoolSerializer,
@@ -25,6 +26,7 @@ from schools.services.academic_calendar import (
     preview_term_switch,
     update_academic_year_dates,
 )
+from schools.services.jhs_graduation import update_jhs_last_term
 from schools.services.alerts import list_school_alerts
 from schools.services.settings import get_school_settings
 from schools.services.term_transition import (
@@ -128,6 +130,33 @@ class AcademicYearDetailView(SchoolScopedAPIView):
         serializer = AcademicYearScheduleSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         calendar = update_academic_year_dates(self.school, year, serializer.validated_data)
+        return Response(AcademicYearCalendarSerializer(calendar).data)
+
+
+@extend_schema(
+    methods=['PATCH'],
+    summary='Set the last term for the final Junior High class',
+    description=(
+        'Opening the term after this one graduates that class. '
+        'Term 3 keeps the ordinary end-of-year graduation.'
+    ),
+    request=JhsLastTermSerializer,
+    responses={200: AcademicYearCalendarSerializer},
+)
+class AcademicYearJhsLastTermView(SchoolScopedAPIView):
+    permission_classes = [HasActiveSchool, IsAdmin]
+
+    def patch(self, request, year_id):
+        year = AcademicYear.objects.filter(school=self.school, id=year_id).first()
+        if year is None:
+            raise NotFound('Academic year not found.')
+        serializer = JhsLastTermSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        calendar = update_jhs_last_term(
+            self.school,
+            year,
+            serializer.validated_data['jhs_last_term'],
+        )
         return Response(AcademicYearCalendarSerializer(calendar).data)
 
 
@@ -257,6 +286,7 @@ class TermTransitionConfirmView(SchoolScopedAPIView):
                 for item in data['stream_choices']
             ],
             acknowledge_warnings=data['acknowledge_warnings'],
+            keep_student_ids=data['keep_student_ids'],
         )
         return Response(AcademicYearCalendarSerializer(calendar).data)
 

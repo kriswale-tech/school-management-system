@@ -39,6 +39,7 @@ from schools.setup_views import (
 )
 from schools.views import (
     AcademicYearDetailView,
+    AcademicYearJhsLastTermView,
     AcademicYearListCreateView,
     SchoolAlertListView,
     SchoolCurriculumAdoptionView,
@@ -228,6 +229,11 @@ urlpatterns = [
         'settings/academic-years/<uuid:year_id>/',
         AcademicYearDetailView.as_view(),
         name='school-academic-year-detail',
+    ),
+    path(
+        'settings/academic-years/<uuid:year_id>/jhs-last-term/',
+        AcademicYearJhsLastTermView.as_view(),
+        name='school-academic-year-jhs-last-term',
     ),
     path(
         'settings/academic-years/terms/<uuid:term_id>/switch/',

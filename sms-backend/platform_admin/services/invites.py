@@ -53,11 +53,11 @@ def refresh_expired_invite(invite: SchoolAdminInvite) -> SchoolAdminInvite:
 
 def _send_invite_email(invite: SchoolAdminInvite) -> None:
     url = invite_accept_url(invite.token)
-    subject = f'You are invited to administer {invite.school.name} on SCHOOLASST'
+    subject = f'You are invited to administer {invite.school.name} on School Assist'
     body = (
         f'Hello {invite.first_name},\n\n'
         f'You have been invited to set up and administer {invite.school.name} '
-        f'on SCHOOLASST.\n\n'
+        f'on School Assist.\n\n'
         f'Accept your invitation:\n{url}\n\n'
         f'This link expires on {invite.expires_at:%Y-%m-%d %H:%M %Z}.\n'
     )

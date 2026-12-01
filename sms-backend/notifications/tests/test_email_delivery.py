@@ -5,6 +5,10 @@ from rest_framework.test import APITestCase
 from accounts.models import User
 from accounts.tests.factories import create_user, user_school
 from notifications.models import Notification
+from platform_admin.services.settings import (
+    clear_platform_settings_cache,
+    update_platform_settings,
+)
 from notifications.services.emit import notify
 from notifications.services.send_email import deliver_notification_email
 from schools.tests.factories import create_active_term
@@ -118,5 +122,45 @@ class NotificationEmailDeliveryTests(APITestCase):
         ):
             status = deliver_notification_email(row.id)
         self.assertEqual(status, Notification.EmailStatus.FAILED)
+
+    @override_settings(EMAIL_ENABLED=True)
+    def test_staff_email_respects_platform_switch(self):
+        clear_platform_settings_cache()
+        self.addCleanup(clear_platform_settings_cache)
+        update_platform_settings(staff_notify_email_enabled=False)
+        row = notify(
+            school=self.school,
+            recipient=self.staff_membership,
+            event_type=Notification.EventType.TERM_OPENED,
+            title='New term opened',
+            body='First Term is now active.',
+            href='/dashboard',
+            actor=self.admin,
+        )
         row.refresh_from_db()
-        self.assertEqual(row.email_status, Notification.EmailStatus.FAILED)
+        self.assertEqual(row.email_status, Notification.EmailStatus.SKIPPED)
+        self.assertEqual(len(mail.outbox), 0)
+
+    @override_settings(SMS_ENABLED=True, EMAIL_ENABLED=False)
+    def test_staff_sms_sends_when_platform_allows_it(self):
+        from unittest.mock import patch
+
+        clear_platform_settings_cache()
+        self.addCleanup(clear_platform_settings_cache)
+        update_platform_settings(staff_notify_sms_enabled=True)
+        with patch(
+            'shared.services.arkesel_sms.send_sms',
+            return_value={'status': 'success'},
+        ) as mock_sms:
+            with self.captureOnCommitCallbacks(execute=True):
+                notify(
+                    school=self.school,
+                    recipient=self.staff_membership,
+                    event_type=Notification.EventType.TERM_OPENED,
+                    title='New term opened',
+                    body='First Term is now active.',
+                    href='/dashboard',
+                    actor=self.admin,
+                )
+        mock_sms.assert_called_once()
+        self.assertIn(self.staff.phone_number, mock_sms.call_args.args[0])

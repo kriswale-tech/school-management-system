@@ -76,7 +76,11 @@ def _unreleased_report_count(*, school, term) -> int:
         status=StudentResult.Status.RELEASED,
     )
     return (
-        ClassEnrollment.objects.filter(term=term, student__school=school)
+        ClassEnrollment.objects.filter(
+            term=term,
+            student__school=school,
+            student__is_graduated=False,
+        )
         .exclude(Exists(released))
         .count()
     )
@@ -105,6 +109,9 @@ def list_academic_calendar(school, *, today=None):
     )
     expected = expected_next_term(active) if active else None
     latest = _latest_year(school)
+    from schools.services.jhs_graduation import jhs_leaving_class, leaving_class_payload
+
+    leaving = leaving_class_payload(jhs_leaving_class(school))
 
     serialized_years = []
     for year in years:
@@ -135,6 +142,7 @@ def list_academic_calendar(school, *, today=None):
             'end_date': year.end_date,
             'is_active': year.is_active,
             'status': status,
+            'jhs_last_term': year.jhs_last_term,
             'terms': terms,
         })
 
@@ -142,6 +150,7 @@ def list_academic_calendar(school, *, today=None):
         'years': serialized_years,
         'next_year_label': next_year_label(latest.academic_year) if latest else None,
         'active_term_id': active.id if active else None,
+        'jhs_leaving_class': leaving,
     }
 
 
@@ -262,6 +271,7 @@ def create_next_academic_year(school, validated_data, *, today=None):
             start_date=terms_by_key[Term.TermChoices.FIRST_TERM]['start_date'],
             end_date=terms_by_key[Term.TermChoices.THIRD_TERM]['end_date'],
             is_active=False,
+            jhs_last_term=latest.jhs_last_term,
         )
         _apply_term_dates(school, year, terms_by_key)
 

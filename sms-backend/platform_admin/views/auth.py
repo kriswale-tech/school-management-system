@@ -56,7 +56,7 @@ class PlatformHelloView(APIView):
         if user is None and isinstance(request.user, PlatformUser):
             user = request.user
         payload = {
-            'name': 'SCHOOLASST Platform API',
+            'name': 'School Assist Platform API',
             'version': '0.1.0',
             'authenticated': bool(user),
             'user': user,

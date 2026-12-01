@@ -259,6 +259,7 @@ class EnrollmentSerializer(serializers.Serializer):
     graduated_class_name = serializers.CharField(allow_null=True)
     leaving_this_year_count = serializers.IntegerField()
     leaving_this_year_class_name = serializers.CharField(allow_null=True)
+    leaving_already_graduated_count = serializers.IntegerField()
     left_count = serializers.IntegerField(allow_null=True)
     left_by_reason = LeaveReasonCountSerializer(many=True)
     retention_rate = serializers.FloatField(allow_null=True)

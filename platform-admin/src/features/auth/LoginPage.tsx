@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { isAxiosError } from 'axios'
+import logo from '@/assets/schoolassist-logo.png'
 import { login, verifyMfa } from './services'
 import { useAuthStore } from './store'
 
@@ -58,9 +59,7 @@ export default function LoginPage() {
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-6 py-12">
       <div className="mb-10">
-        <p className="font-[family-name:var(--font-display)] text-sm font-semibold tracking-[0.18em] text-[var(--color-accent)] uppercase">
-          SCHOOLASST
-        </p>
+        <img src={logo} alt="School Assist" className="h-12 w-auto" />
         <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight">
           Platform admin
         </h1>

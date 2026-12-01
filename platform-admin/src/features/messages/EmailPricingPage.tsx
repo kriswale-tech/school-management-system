@@ -21,6 +21,7 @@ import {
 import { errorMessage, formatDate, formatDateTime, formatUnitPrice } from './lib'
 import { createEmailPricing, getEmailPricing, listEmailPricingHistory } from './services'
 import { useMessagesAccess } from './permissions'
+import SeedDefaultPricesButton from './SeedDefaultPricesButton'
 import type { EmailPricingConfigInput } from './types'
 
 const EMPTY_FORM: EmailPricingConfigInput = {
@@ -77,9 +78,12 @@ export default function EmailPricingPage() {
         description="Email unit economics are versioned the same way as SMS. SES is pay-per-send; per-email provider cost may still be estimated until AWS Cost Explorer is wired."
         actions={
           canWrite && (
-            <PrimaryButton onClick={() => setShowForm((v) => !v)}>
-              {showForm ? 'Cancel' : 'New version'}
-            </PrimaryButton>
+            <>
+              <SeedDefaultPricesButton />
+              <PrimaryButton onClick={() => setShowForm((v) => !v)}>
+                {showForm ? 'Cancel' : 'New version'}
+              </PrimaryButton>
+            </>
           )
         }
       />

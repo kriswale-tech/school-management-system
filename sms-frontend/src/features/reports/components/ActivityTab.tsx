@@ -25,6 +25,7 @@ const VERB_LABELS: Record<string, string> = {
   subject_group_placed: 'Subject group placed',
   student_enrolled: 'Student enrolled',
   student_left: 'Student left',
+  students_graduated: 'Students graduated',
   student_reactivated: 'Student reactivated',
 }
 

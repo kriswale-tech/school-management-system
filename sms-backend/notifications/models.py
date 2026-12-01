@@ -249,7 +249,10 @@ class PlatformOutboundDelivery(BaseModel):
         OTP_SMS = 'otp_sms', 'Auth OTP SMS'
         OTP_EMAIL = 'otp_email', 'Auth OTP email'
         STAFF_EMAIL = 'staff_email', 'Staff notification email'
+        STAFF_SMS = 'staff_sms', 'Staff notification SMS'
         PLATFORM_BROADCAST = 'platform_broadcast', 'Platform broadcast'
+        SUBSCRIPTION_REMINDER = 'subscription_reminder', 'Subscription payment reminder'
+        SUBSCRIPTION_SUSPENDED = 'subscription_suspended', 'Subscription suspended'
         OTHER = 'other', 'Other'
 
     class Channel(models.TextChoices):

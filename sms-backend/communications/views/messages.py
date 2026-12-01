@@ -54,6 +54,8 @@ from communications.services.pricing import (
     create_email_config_version,
     create_sms_config_version,
     email_config_history,
+    ensure_default_email_config,
+    ensure_default_sms_configs,
     get_active_email_config,
     get_active_sms_configs,
     invalidate_sms_limit_cache,
@@ -259,6 +261,35 @@ class EmailPricingHistoryView(MessagesAPIView):
     @extend_schema(responses={200: EmailPricingConfigSerializer(many=True)})
     def get(self, request):
         return Response(EmailPricingConfigSerializer(email_config_history(), many=True).data)
+
+
+class SeedDefaultPricingView(MessagesAPIView):
+    """Fill missing SMS/email prices and provider account rows. Existing prices stay."""
+
+    allowed_roles = FINANCE_WRITE
+
+    @extend_schema(responses={200: dict})
+    def post(self, request):
+        existing_account_ids = set(ProviderAccount.objects.values_list('pk', flat=True))
+        sms_created = ensure_default_sms_configs(actor=request.platform_user)
+        email_created = ensure_default_email_config(actor=request.platform_user)
+        accounts = ensure_provider_accounts()
+        provider_accounts_created = sum(
+            1 for account in accounts if account.pk not in existing_account_ids
+        )
+        payload = {
+            'sms_created': len(sms_created),
+            'email_created': email_created is not None,
+            'provider_accounts_created': provider_accounts_created,
+        }
+        record_audit(
+            actor=request.platform_user,
+            action='messages.pricing.defaults_seeded',
+            target_type='pricing',
+            detail=payload,
+            ip_address=client_ip(request),
+        )
+        return Response(payload)
 
 
 class SmsCalculatorView(MessagesAPIView):

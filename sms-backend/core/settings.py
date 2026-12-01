@@ -307,10 +307,10 @@ PLATFORM_JWT = {
     'AUTH_COOKIE_PATH': '/',
 }
 PLATFORM_MFA_PENDING_MINUTES = int(os.getenv('PLATFORM_MFA_PENDING_MINUTES', '10'))
-PLATFORM_MFA_ISSUER = os.getenv('PLATFORM_MFA_ISSUER', 'SCHOOLASST Platform')
+PLATFORM_MFA_ISSUER = os.getenv('PLATFORM_MFA_ISSUER', 'School Assist Platform')
 
 
-OTP_EXPIRY_MINUTES = 5
+OTP_EXPIRY_MINUTES = 10
 OTP_RESEND_COOLDOWN_SECONDS = 60
 
 
@@ -502,6 +502,9 @@ def _env_flag(name: str, default: str = 'false') -> bool:
 
 
 EMAIL_ENABLED = _env_flag('EMAIL_ENABLED', 'false')
+# Master switch for every SMS path (parent messages, login codes, staff notices).
+# Platform admin can only turn a channel on for a school when this is true.
+SMS_ENABLED = _env_flag('SMS_ENABLED', 'false')
 # ``ses`` (default) or ``console``. Without AWS creds, SES mode still falls
 # back to the Django console/locmem backend so local testing works.
 EMAIL_PROVIDER = os.getenv('EMAIL_PROVIDER', 'ses').strip().lower() or 'ses'
@@ -613,6 +616,8 @@ if 'test' in sys.argv:
     CELERY_TASK_EAGER_PROPAGATES = True
     EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
     EMAIL_ENABLED = True
+    # Messaging tests expect both channels unless a test turns one off.
+    SMS_ENABLED = True
     # A developer .env often has live SES keys. Tests must not send through
     # that account. A test that needs the SES path sets its own keys.
     AWS_ACCESS_KEY_ID = ''

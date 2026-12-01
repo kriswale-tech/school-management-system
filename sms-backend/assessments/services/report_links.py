@@ -14,7 +14,9 @@ REPORT_SALT = 'guardian-report-v1'
 
 
 def report_link_max_age_seconds() -> int:
-    return int(getattr(settings, 'REPORT_LINK_MAX_AGE_SECONDS', 60 * 60 * 24 * 30))
+    from shared.services.link_lifetime import max_age_seconds
+
+    return max_age_seconds('report')
 
 
 def public_base_url() -> str:
@@ -22,7 +24,13 @@ def public_base_url() -> str:
 
 
 def make_report_token(report_id) -> str:
-    return signing.dumps({'rid': str(report_id)}, salt=REPORT_SALT)
+    from shared.services.link_lifetime import dump_link
+
+    return dump_link(
+        {'rid': str(report_id)},
+        salt=REPORT_SALT,
+        max_age_seconds=report_link_max_age_seconds(),
+    )
 
 
 def build_report_public_url(report_id) -> str:
@@ -31,11 +39,13 @@ def build_report_public_url(report_id) -> str:
 
 
 def load_report_from_token(token: str) -> Report:
+    from shared.services.link_lifetime import load_link
+
     try:
-        payload = signing.loads(
+        payload = load_link(
             token,
             salt=REPORT_SALT,
-            max_age=report_link_max_age_seconds(),
+            legacy_max_age_seconds=report_link_max_age_seconds(),
         )
     except signing.SignatureExpired as exc:
         raise ValueError('This report link has expired.') from exc

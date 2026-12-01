@@ -273,6 +273,36 @@ class SendLoginOtpTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
         mock_sms.assert_called_once()
 
+    @patch(SEND_SMS_PATH, return_value={'status': 'success'})
+    @override_settings(SMS_ENABLED=False, EMAIL_ENABLED=True)
+    def test_login_skips_sms_when_environment_sms_is_off(self, mock_sms):
+        create_user(is_active=True, email='teacher@school.com')
+
+        send_login_otp(PHONE)
+
+        mock_sms.assert_not_called()
+        self.assertEqual(len(mail.outbox), 1)
+
+    @patch(SEND_SMS_PATH, return_value={'status': 'success'})
+    @override_settings(SMS_ENABLED=True, EMAIL_ENABLED=True, DEBUG=False)
+    def test_school_can_turn_off_login_sms(self, mock_sms):
+        from accounts.tests.factories import user_school
+        from platform_admin.models import SchoolChannelPolicy
+        from platform_admin.services.settings import clear_platform_settings_cache
+
+        clear_platform_settings_cache()
+        self.addCleanup(clear_platform_settings_cache)
+        user = create_user(is_active=True, email='teacher@school.com')
+        SchoolChannelPolicy.objects.create(
+            school=user_school(user),
+            login_sms_enabled=False,
+        )
+
+        send_login_otp(PHONE)
+
+        mock_sms.assert_not_called()
+        self.assertEqual(len(mail.outbox), 1)
+
     @patch(SEND_SMS_PATH, side_effect=RuntimeError('arkesel down'))
     @override_settings(DEBUG=True)
     @patch('accounts.services.otp.print')

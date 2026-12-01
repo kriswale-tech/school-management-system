@@ -4,9 +4,28 @@ from django.conf import settings
 
 
 def default_app_logo_url() -> str:
-    """Absolute URL for the SMS wordmark used when a school has no logo."""
+    """Absolute URL for the School Assist wordmark used when a school has no logo."""
     base = getattr(settings, 'FRONTEND_URL', 'http://localhost:3003').rstrip('/')
-    return f'{base}/email/app-logo.svg'
+    return f'{base}/email/app-logo.png'
+
+
+def school_logo_url(school) -> str | None:
+    """The school's own logo, when one is saved."""
+    if not getattr(school, 'logo', None):
+        return None
+    try:
+        url = school.logo.url
+    except (ValueError, AttributeError):
+        return None
+    return url or None
+
+
+def email_brand_context(school) -> dict:
+    """School logo first. The platform wordmark is the fallback."""
+    return {
+        'school_logo_url': school_logo_url(school),
+        'app_logo_url': default_app_logo_url(),
+    }
 
 
 def build_notification_email_context(
@@ -26,12 +45,6 @@ def build_notification_email_context(
 ) -> dict:
     """Context keys expected by notifications/email/notification.html."""
     frontend = getattr(settings, 'FRONTEND_URL', 'http://localhost:3003').rstrip('/')
-    logo_url = ''
-    if getattr(school, 'logo', None):
-        try:
-            logo_url = school.logo.url
-        except (ValueError, AttributeError):
-            logo_url = ''
 
     if not greeting and recipient_name:
         greeting = f'Hi {recipient_name},'
@@ -45,8 +58,7 @@ def build_notification_email_context(
 
     return {
         'school_name': school.name,
-        'school_logo_url': logo_url or None,
-        'app_logo_url': default_app_logo_url(),
+        **email_brand_context(school),
         'title': title,
         'body': body,
         'body_html': body_html,

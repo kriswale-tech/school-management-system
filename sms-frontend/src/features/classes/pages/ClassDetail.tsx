@@ -1,12 +1,14 @@
 import ActionBar from '@/components/shared/ActionBar'
 import TabComponent from '@/components/shared/TabComponent'
-import { DotComponent } from '@/components/ui'
+import { Button, DotComponent, Modal } from '@/components/ui'
 import { Capability } from '@/features/auth/capabilities'
 import { useCan } from '@/features/auth/hooks'
+import { useAuthStore } from '@/features/auth/store'
 import ClassPerformancePanel from '@/features/reports/components/ClassPerformancePanel'
 import { getApiErrorMessage } from '@/utils'
 import { Icon } from '@iconify/react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import toast from 'react-hot-toast'
 import { useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import AssignClassTeacher from '../components/AssignClassTeacher'
@@ -17,6 +19,7 @@ import {
   getClassPerformance,
   getClassStudents,
   getClassSubjects,
+  graduateClassStudents,
 } from '../services'
 
 const TAB_STUDENTS = 'Students'
@@ -40,6 +43,9 @@ const ClassDetail = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const canManageClasses = useCan(Capability.CLASSES_MANAGE)
+  const isAdmin = useAuthStore((state) => state.user?.role === 'admin')
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([])
+  const [graduateOpen, setGraduateOpen] = useState(false)
   const tabParam = searchParams.get('tab')
   const activeTab =
     (tabParam && TAB_FROM_QUERY[tabParam.toLowerCase()]) || TAB_STUDENTS
@@ -70,6 +76,40 @@ const ClassDetail = () => {
     queryFn: () => getClassStudents(streamId!),
     enabled: Boolean(streamId) && activeTab === TAB_STUDENTS,
   })
+  const students = studentsData?.results ?? []
+  const canGraduate = Boolean(isAdmin && studentsData?.graduation?.enabled)
+  const selectedStudents = students.filter((student) => selectedStudentIds.includes(student.id))
+  const missingReportCount = selectedStudents.filter((student) => !student.report_released).length
+
+  const { mutate: graduateSelected, isPending: isGraduating } = useMutation({
+    mutationFn: () => graduateClassStudents(streamId!, selectedStudentIds),
+    onSuccess: (result) => {
+      setGraduateOpen(false)
+      setSelectedStudentIds([])
+      void queryClient.invalidateQueries({ queryKey: ['classes', 'students', streamId] })
+      void queryClient.invalidateQueries({ queryKey: ['students'] })
+      void queryClient.invalidateQueries({ queryKey: ['assessments'] })
+      const noun = result.graduated_count === 1 ? 'pupil' : 'pupils'
+      toast.success(`${result.graduated_count} ${noun} graduated`)
+    },
+    onError: (graduateError) => {
+      toast.error(getApiErrorMessage(graduateError, 'Unable to graduate these pupils'))
+    },
+  })
+
+  const toggleStudent = (studentId: string) => {
+    setSelectedStudentIds((current) => (
+      current.includes(studentId)
+        ? current.filter((id) => id !== studentId)
+        : [...current, studentId]
+    ))
+  }
+
+  const toggleAllStudents = () => {
+    const openIds = students.filter((student) => !student.is_graduated).map((student) => student.id)
+    const allSelected = openIds.length > 0 && openIds.every((id) => selectedStudentIds.includes(id))
+    setSelectedStudentIds(allSelected ? [] : openIds)
+  }
 
   const { data: subjectsData, isLoading: isLoadingSubjects } = useQuery({
     queryKey: ['classes', 'subjects', streamId],
@@ -169,10 +209,36 @@ const ClassDetail = () => {
 
             <div className="mt-10">
               {activeTab === TAB_STUDENTS && (
-                <ClassStudentsTable
-                  students={studentsData?.results ?? []}
-                  isLoading={isLoadingStudents}
-                />
+                <div className="space-y-4">
+                  {canGraduate && studentsData?.graduation ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+                      <p className="text-sm text-slate-600">
+                        This is the last term for{' '}
+                        <span className="font-medium text-slate-900">
+                          {studentsData.graduation.class_name}
+                        </span>
+                        . Graduated pupils stay on this list. Fee reminders still go out if they owe,
+                        and they drop off report warnings.
+                      </p>
+                      <Button
+                        type="button"
+                        className="w-auto px-4"
+                        disabled={selectedStudentIds.length === 0}
+                        onClick={() => setGraduateOpen(true)}
+                      >
+                        Graduate
+                      </Button>
+                    </div>
+                  ) : null}
+                  <ClassStudentsTable
+                    students={students}
+                    isLoading={isLoadingStudents}
+                    selectable={canGraduate}
+                    selectedIds={selectedStudentIds}
+                    onToggleStudent={toggleStudent}
+                    onToggleAll={toggleAllStudents}
+                  />
+                </div>
               )}
               {activeTab === TAB_SUBJECTS && streamId && (
                 <ClassSubjectsTable
@@ -213,6 +279,51 @@ const ClassDetail = () => {
           onAssigned={invalidateClassQueries}
         />
       ) : null}
+
+      <Modal
+        open={graduateOpen}
+        title="Graduate pupils"
+        onClose={() => {
+          if (!isGraduating) setGraduateOpen(false)
+        }}
+        className="max-w-lg"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            {selectedStudentIds.length === 1
+              ? '1 pupil will be marked graduated.'
+              : `${selectedStudentIds.length} pupils will be marked graduated.`}
+            {' '}They stay enrolled this term, so anyone who owes is still reminded.
+            They will not be enrolled when the next term opens.
+          </p>
+          {missingReportCount > 0 ? (
+            <p className="text-sm text-amber-800">
+              {missingReportCount === 1
+                ? '1 of these pupils has no released report this term.'
+                : `${missingReportCount} of these pupils have no released report this term.`}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-auto px-4"
+              disabled={isGraduating}
+              onClick={() => setGraduateOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="w-auto px-4"
+              loading={isGraduating}
+              onClick={() => graduateSelected()}
+            >
+              Graduate
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

@@ -159,9 +159,19 @@ def _send_login_otp_email(user: User, otp: str) -> None:
 
 
 def _deliver_login_otp(user: User, otp: str) -> None:
-    """SMS primary; email if present; DEBUG console for success or SMS failure."""
-    sms_result = _send_login_otp_sms(user.phone_number, otp)
-    _send_login_otp_email(user, otp)
+    """Send the login code on the channels this person's schools allow.
+
+    DEBUG still prints the code when SMS did not succeed, so local login works
+    while a channel is turned off.
+    """
+    from notifications.services.channel_policy import login_channels_for_user
+
+    channels = login_channels_for_user(user)
+    sms_result = None
+    if 'sms' in channels:
+        sms_result = _send_login_otp_sms(user.phone_number, otp)
+    if 'email' in channels:
+        _send_login_otp_email(user, otp)
 
     if not settings.DEBUG:
         return
@@ -179,10 +189,11 @@ def _deliver_login_otp(user: User, otp: str) -> None:
         return
 
     print(f'OTP (login) for {user.phone_number}: {otp}')
-    logger.warning(
-        'Login OTP SMS failed for %s; printed to console (DEBUG)',
-        user.phone_number,
-    )
+    if 'sms' in channels:
+        logger.warning(
+            'Login OTP SMS failed for %s; printed to console (DEBUG)',
+            user.phone_number,
+        )
 
 
 def _check_resend_cooldown(phone_number: str, purpose: str) -> None:

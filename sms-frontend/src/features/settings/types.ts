@@ -21,13 +21,20 @@ export interface CalendarYear {
   end_date: string
   is_active: boolean
   status: AcademicYearStatus
+  jhs_last_term: TermKey
   terms: CalendarTerm[]
+}
+
+export interface JhsLeavingClass {
+  class_level_id: string
+  name: string
 }
 
 export interface AcademicYearCalendar {
   years: CalendarYear[]
   next_year_label: string | null
   active_term_id: string | null
+  jhs_leaving_class: JhsLeavingClass | null
 }
 
 export interface AcademicYearSchedulePayload {
@@ -66,6 +73,8 @@ export interface SchoolSettings {
   guardian_report_ready_channels: GuardianChannel
   guardian_next_term_fees_enabled: boolean
   guardian_next_term_fees_channels: GuardianChannel
+  sms_enabled: boolean
+  email_enabled: boolean
 }
 
 export type TransitionUrgency = 'amber' | 'red'
@@ -95,6 +104,11 @@ export interface TransitionStreamOption {
   name: string
 }
 
+export interface TransitionPlacementStudent {
+  id: string
+  name: string
+}
+
 export interface TransitionPlacement {
   source_stream_id: string
   source_label: string
@@ -105,6 +119,8 @@ export interface TransitionPlacement {
   destination_stream_id: string | null
   destination_stream_name: string | null
   outcome: 'stay' | 'promote' | 'graduate' | 'needs_stream'
+  graduate_reason: 'year_end' | 'jhs_last_term' | null
+  students: TransitionPlacementStudent[]
   stream_options: TransitionStreamOption[]
 }
 
@@ -139,6 +155,7 @@ export interface TransitionPreview {
 export interface TransitionConfirmPayload {
   acknowledge_warnings: boolean
   stream_choices: { source_stream_id: string; destination_stream_id: string }[]
+  keep_student_ids: string[]
 }
 
 export interface SchoolAlert {

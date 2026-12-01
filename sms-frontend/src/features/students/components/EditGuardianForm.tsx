@@ -13,6 +13,7 @@ import {
   SelectField,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/utils'
+import NotifyChannelSelect from '@/features/settings/NotifyChannelSelect'
 import { updateStudentGuardian } from '../services'
 import type { GuardianUpdatePayload, StudentGuardian } from '../types'
 import { RELATIONSHIP_OPTIONS } from './student-onboarding/student-form/constants'
@@ -63,13 +64,6 @@ const schema = z.object({
 })
 
 type EditGuardianFormValues = z.infer<typeof schema>
-
-const NOTIFY_CHANNEL_OPTIONS = [
-  { value: 'both', label: 'SMS and email' },
-  { value: 'sms', label: 'SMS only' },
-  { value: 'email', label: 'Email only' },
-  { value: 'off', label: 'Do not notify' },
-]
 
 type EditGuardianFormProps = {
   open: boolean
@@ -246,8 +240,7 @@ const EditGuardianForm = ({ open, studentId, guardian, onClose }: EditGuardianFo
             name="notify_channel"
             control={control}
             render={({ field }) => (
-              <SelectField
-                options={NOTIFY_CHANNEL_OPTIONS}
+              <NotifyChannelSelect
                 value={field.value}
                 onChange={field.onChange}
                 onBlur={field.onBlur}

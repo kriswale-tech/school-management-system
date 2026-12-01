@@ -252,6 +252,7 @@ export type EnrollmentResponse = {
   graduated_class_name: string | null
   leaving_this_year_count: number
   leaving_this_year_class_name: string | null
+  leaving_already_graduated_count: number
   left_count: number | null
   left_by_reason: Array<{ reason: string; count: number }>
   retention_rate: number | null

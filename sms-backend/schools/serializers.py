@@ -59,7 +59,41 @@ class SchoolSettingsSerializer(serializers.ModelSerializer):
             'guardian_report_ready_channels',
             'guardian_next_term_fees_enabled',
             'guardian_next_term_fees_channels',
+            'sms_enabled',
+            'email_enabled',
         ]
+
+    sms_enabled = serializers.SerializerMethodField()
+    email_enabled = serializers.SerializerMethodField()
+
+    def get_sms_enabled(self, _obj) -> bool:
+        from notifications.services.channel_policy import env_allows, SMS
+
+        return env_allows(SMS)
+
+    def get_email_enabled(self, _obj) -> bool:
+        from notifications.services.channel_policy import EMAIL, env_allows
+
+        return env_allows(EMAIL)
+
+    def validate(self, attrs):
+        from notifications.services.channel_policy import (
+            SCHOOL_CHANNEL_FIELDS,
+            ChannelNotAvailable,
+            normalize_school_channel,
+        )
+
+        errors = {}
+        for field in SCHOOL_CHANNEL_FIELDS:
+            if field not in attrs:
+                continue
+            try:
+                attrs[field] = normalize_school_channel(attrs[field])
+            except ChannelNotAvailable as exc:
+                errors[field] = str(exc)
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
 
     def validate_fees_alert_threshold(self, value):
         if value < 0:
@@ -86,13 +120,20 @@ class CalendarYearSerializer(serializers.Serializer):
     end_date = serializers.DateField()
     is_active = serializers.BooleanField()
     status = serializers.CharField()
+    jhs_last_term = serializers.ChoiceField(choices=Term.TermChoices.choices)
     terms = CalendarTermSerializer(many=True)
+
+
+class JhsLeavingClassSerializer(serializers.Serializer):
+    class_level_id = serializers.UUIDField()
+    name = serializers.CharField()
 
 
 class AcademicYearCalendarSerializer(serializers.Serializer):
     years = CalendarYearSerializer(many=True)
     next_year_label = serializers.CharField(allow_null=True)
     active_term_id = serializers.UUIDField(allow_null=True)
+    jhs_leaving_class = JhsLeavingClassSerializer(allow_null=True)
 
 
 class AcademicYearScheduleTermSerializer(serializers.Serializer):
@@ -147,6 +188,15 @@ class TransitionStreamChoiceSerializer(serializers.Serializer):
 class TransitionConfirmSerializer(serializers.Serializer):
     acknowledge_warnings = serializers.BooleanField(required=False, default=False)
     stream_choices = TransitionStreamChoiceSerializer(many=True, required=False, default=list)
+    keep_student_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        required=False,
+        default=list,
+    )
+
+
+class JhsLastTermSerializer(serializers.Serializer):
+    jhs_last_term = serializers.ChoiceField(choices=Term.TermChoices.choices)
 
 
 class SchoolAlertSerializer(serializers.Serializer):

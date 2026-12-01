@@ -88,7 +88,7 @@ const InviteAcceptPage = () => {
             </Button>
           ) : (
             <p className="text-center text-slate-500">
-              This invitation cannot be accepted. Please contact SCHOOLASST support.
+              This invitation cannot be accepted. Please contact School Assist support.
             </p>
           )}
 

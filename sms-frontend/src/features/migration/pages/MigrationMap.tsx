@@ -125,7 +125,7 @@ const MigrationMap = () => {
         {mappings.length > 0 ? (
           <div className="grid grid-cols-2 gap-2 border-b border-slate-200 pb-2 md:grid-cols-[1fr_1fr_auto_auto]">
             <p className="text-xs font-medium text-slate-500">Your column</p>
-            <p className="text-xs font-medium text-slate-500">SCHOOLASST field</p>
+            <p className="text-xs font-medium text-slate-500">School Assist field</p>
           </div>
         ) : null}
         {mappings.map((mapping, index) => (
