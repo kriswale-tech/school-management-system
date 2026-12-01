@@ -27,7 +27,7 @@ const SignupPage = () => {
           <div>
             <h2 className="mb-3 text-2xl font-semibold">Registration closed</h2>
             <p className="text-lg text-slate-400">
-              Public school registration is currently disabled. Contact SCHOOLASST to get your
+              Public school registration is currently disabled. Contact School Assist to get your
               school onboarded.
             </p>
           </div>

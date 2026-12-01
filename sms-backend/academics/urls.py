@@ -8,6 +8,7 @@ from academics.views import (
     ClassListView,
     ClassPerformanceView,
     ClassStatsView,
+    ClassGraduateStudentsView,
     ClassStudentsView,
     SubjectClassListView,
     ClassSubjectTeacherAssignView,
@@ -250,6 +251,11 @@ urlpatterns = [
         'classes/<uuid:stream_id>/',
         ClassDetailView.as_view(),
         name='academics-class-detail',
+    ),
+    path(
+        'classes/<uuid:stream_id>/students/graduate/',
+        ClassGraduateStudentsView.as_view(),
+        name='academics-class-graduate-students',
     ),
     path(
         'classes/<uuid:stream_id>/students/',

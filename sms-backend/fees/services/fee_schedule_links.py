@@ -21,13 +21,9 @@ FEE_SCHEDULE_SALT = 'guardian-fee-schedule-v1'
 
 
 def fee_schedule_link_max_age_seconds() -> int:
-    return int(
-        getattr(
-            settings,
-            'FEE_SCHEDULE_LINK_MAX_AGE_SECONDS',
-            getattr(settings, 'RECEIPT_LINK_MAX_AGE_SECONDS', 60 * 60 * 24 * 30),
-        ),
-    )
+    from shared.services.link_lifetime import max_age_seconds
+
+    return max_age_seconds('fee_schedule')
 
 
 def public_base_url() -> str:
@@ -35,9 +31,12 @@ def public_base_url() -> str:
 
 
 def make_fee_schedule_token(*, student_id, term_id) -> str:
-    return signing.dumps(
+    from shared.services.link_lifetime import dump_link
+
+    return dump_link(
         {'sid': str(student_id), 'tid': str(term_id)},
         salt=FEE_SCHEDULE_SALT,
+        max_age_seconds=fee_schedule_link_max_age_seconds(),
     )
 
 
@@ -48,11 +47,13 @@ def build_fee_schedule_public_url(*, student_id, term_id) -> str:
 
 def load_fee_schedule_from_token(token: str) -> tuple[Student, object, list[StudentFee]]:
     """Return student, term, and StudentFee rows for a valid token."""
+    from shared.services.link_lifetime import load_link
+
     try:
-        payload = signing.loads(
+        payload = load_link(
             token,
             salt=FEE_SCHEDULE_SALT,
-            max_age=fee_schedule_link_max_age_seconds(),
+            legacy_max_age_seconds=fee_schedule_link_max_age_seconds(),
         )
     except signing.SignatureExpired as exc:
         raise ValueError('This fee schedule link has expired.') from exc

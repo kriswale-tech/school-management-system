@@ -1,4 +1,4 @@
-import logo from '@/assets/images/logo.svg'
+import logo from '@/assets/images/schoolassist-logo.png'
 
 type AppLogoProps = {
   /** Width in pixels (default: 140). */
@@ -9,7 +9,7 @@ type AppLogoProps = {
 const AppLogo = ({ widthPx = 140, className }: AppLogoProps) => {
   return (
     <div className={className} style={{ width: `${widthPx}px` }}>
-      <img src={logo} alt="logo" className="h-auto w-full" />
+      <img src={logo} alt="School Assist" className="h-auto w-full" />
     </div>
   )
 }

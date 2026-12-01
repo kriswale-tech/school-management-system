@@ -10,7 +10,11 @@ from accounts.tests.factories import create_school, create_user, set_client_auth
 from billing.models import Invoice, InvoiceLine, Plan, SchoolSubscription
 from billing.services.capacity import ensure_can_add_students, get_capacity_snapshot
 from billing.services.catalog import seed_default_plans, seed_first_year_free_campaign
-from billing.services.migrate import ensure_complimentary_subscription, migrate_existing_schools
+from billing.services.migrate import (
+    ensure_complimentary_subscription,
+    grant_complimentary_subscriptions,
+    migrate_existing_schools,
+)
 from billing.services.subscriptions import schedule_plan_change, start_subscription
 from billing.services.upgrades import (
     apply_capacity_upgrade,
@@ -162,6 +166,27 @@ class BillingPhase2ServiceTests(APITestCase):
         # Idempotent
         again = migrate_existing_schools()
         self.assertEqual(again['created'], 0)
+
+    def test_grant_complimentary_keeps_custom_plan_prices(self):
+        starter = Plan.objects.get(code='starter')
+        starter.price_annual_ghs = Decimal('123.00')
+        starter.save(update_fields=['price_annual_ghs'])
+        start_subscription(school=self.school, apply_first_year_free=True)
+        other = create_school(name='Unsubscribed School', phone_number='+233244000098')
+
+        result = grant_complimentary_subscriptions()
+
+        self.assertEqual(result['created'], 1)
+        self.assertEqual(result['schools'][0]['name'], 'Unsubscribed School')
+        starter.refresh_from_db()
+        self.assertEqual(starter.price_annual_ghs, Decimal('123.00'))
+        self.assertTrue(
+            SchoolSubscription.objects.filter(school=other, is_current=True).exists(),
+        )
+        self.assertEqual(
+            SchoolSubscription.objects.filter(school=self.school, is_current=True).count(),
+            1,
+        )
 
 
 class BillingPhase2ApiTests(APITestCase):

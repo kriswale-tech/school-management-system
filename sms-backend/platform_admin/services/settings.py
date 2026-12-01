@@ -15,7 +15,9 @@ def get_platform_settings(*, refresh: bool = False) -> PlatformSettings:
         with transaction.atomic():
             settings_row = PlatformSettings.objects.order_by('created_at').first()
             if settings_row is None:
-                settings_row = PlatformSettings.objects.create()
+                from shared.services.link_lifetime import initial_link_days
+
+                settings_row = PlatformSettings.objects.create(**initial_link_days())
 
     _SETTINGS_CACHE = settings_row
     return settings_row

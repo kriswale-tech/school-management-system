@@ -1,6 +1,6 @@
 # Project status — built vs left
 
-Snapshot of the School Management System as of **2026-10-27**.
+Snapshot of the School Management System as of **2026-10-27**. Later decisions are in the dated notes, most recently [2026-12-01.md](./2026-12-01.md).
 
 ## Verdict
 

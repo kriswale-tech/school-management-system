@@ -87,16 +87,31 @@ export type ClassDetail = {
   term_id: string
 }
 
+export type ClassGraduation = {
+  enabled: boolean
+  class_name: string
+  term_name: string
+}
+
 export type ClassStudent = {
   id: string
   full_name: string
   student_id: string
   admission_date: string
+  is_graduated?: boolean
+  report_released?: boolean
 }
 
 export type ClassStudentListResponse = {
   term_id: string
+  graduation?: ClassGraduation | null
   results: ClassStudent[]
+}
+
+export type GraduateClassResult = {
+  graduated_count: number
+  missing_report_count: number
+  class_name: string
 }
 
 export type ClassSubjectKind = 'class_subject' | 'subject_group'

@@ -23,6 +23,8 @@ from platform_admin.serializers.schools import (
 from platform_admin.serializers.settings import (
     PlatformPublicConfigSerializer,
     PlatformSettingsSerializer,
+    SchoolChannelPolicyResponseSerializer,
+    SchoolChannelPolicySerializer,
 )
 
 __all__ = [
@@ -39,6 +41,8 @@ __all__ = [
     'PlatformSchoolStatusSerializer',
     'PlatformSchoolSummarySerializer',
     'PlatformSettingsSerializer',
+    'SchoolChannelPolicyResponseSerializer',
+    'SchoolChannelPolicySerializer',
     'PlatformUserSerializer',
     'SchoolAdminInviteAcceptResponseSerializer',
     'SchoolAdminInviteCreateSerializer',

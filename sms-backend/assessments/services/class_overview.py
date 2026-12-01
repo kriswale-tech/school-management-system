@@ -61,6 +61,7 @@ def _enrollment_qs(*, class_teacher: ClassTeacher, term):
     qs = ClassEnrollment.objects.filter(
         class_level_id=class_teacher.class_level_id,
         term_id=term.id,
+        student__is_graduated=False,
     ).select_related('student')
     if class_teacher.stream_id:
         qs = qs.filter(stream_id=class_teacher.stream_id)

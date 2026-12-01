@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
+import logo from '@/assets/schoolassist-logo.png'
 import { useAuthStore } from '@/features/auth/store'
 import { useMessagesAccess } from '@/features/messages/permissions'
 
@@ -20,11 +21,8 @@ export default function AppShell() {
       <header className="border-b border-[var(--color-line)] bg-white/80 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3">
           <div className="flex items-center gap-4">
-            <Link
-              to="/"
-              className="font-[family-name:var(--font-display)] text-sm font-semibold tracking-[0.14em] text-[var(--color-accent)] uppercase"
-            >
-              SCHOOLASST
+            <Link to="/" className="shrink-0">
+              <img src={logo} alt="School Assist" className="h-8 w-auto" />
             </Link>
             <nav className="flex items-center gap-1">
               <NavLink to="/" end className={navClass}>

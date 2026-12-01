@@ -33,7 +33,7 @@ Values that are not already SCHOOLASST choices (term, payment method, relationsh
 
 A sheet is included only when its checkbox is ticked. Replacing a file replaces that file. On fee history, replacing the charges file keeps the payments file, and the reverse. A file cannot be replaced after any of its rows have been saved.
 
-Files are stored privately for the school, not with report PDFs and not with the older bulk-import folder. The default is the app disk. After an import is fully saved, the spreadsheet bytes are deleted. The file name and the record of the import stay. A partly saved import keeps the file. A finished import cannot be deleted from the list in a way that removes the report, and its file cannot be swapped.
+Files are stored privately for the school, not with report PDFs and not with the older bulk-import folder. The default is the app disk. A file the importer cannot use is deleted immediately, and the screen says why. After an import is fully saved, the spreadsheet bytes are deleted. The file name and the record of the import stay. A partly saved import keeps the file. A finished import cannot be deleted from the list in a way that removes the report, and its file cannot be swapped.
 
 ## Matching pupils
 

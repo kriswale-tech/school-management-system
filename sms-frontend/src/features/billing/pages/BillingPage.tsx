@@ -417,7 +417,7 @@ const BillingPage = ({ embedded = false }: BillingPageProps) => {
       )}
       {subscriptionQuery.isError && (
         <p className="text-sm text-red-600">
-          No subscription found yet. Contact SCHOOLASST support if this persists.
+          No subscription found yet. Contact School Assist support if this persists.
         </p>
       )}
 

@@ -233,6 +233,7 @@ def get_student_report_preview(*, school, stream_id, student_id, term_id=None) -
     students_on_roll = ClassEnrollment.objects.filter(
         term_id=term.id,
         stream_id=stream.id,
+        student__is_graduated=False,
     ).count()
 
     level = class_level.level

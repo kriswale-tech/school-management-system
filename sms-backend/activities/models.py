@@ -29,6 +29,7 @@ class Activity(BaseModel):
         SUBJECT_GROUP_PLACED = 'subject_group_placed', 'Subject group placed'
         STUDENT_ENROLLED = 'student_enrolled', 'Student enrolled'
         STUDENT_LEFT = 'student_left', 'Student left'
+        STUDENTS_GRADUATED = 'students_graduated', 'Students graduated'
         STUDENT_REACTIVATED = 'student_reactivated', 'Student reactivated'
         STUDENT_UPDATED = 'student_updated', 'Student profile updated'
         GUARDIAN_UPDATED = 'guardian_updated', 'Guardian updated'

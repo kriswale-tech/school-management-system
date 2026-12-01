@@ -2,7 +2,7 @@
 
 Personal in-app inbox for school staff. Distinct from **alerts** (live digests) and **activities** (school-wide history).
 
-**Status:** in-app Tier 1 shipped; staff email via Celery when `EMAIL_ENABLED`. Guardian SMS/email is separate — see [guardian-communications.md](./guardian-communications.md).
+**Status:** in-app Tier 1 shipped; staff email via Celery when email is allowed; staff SMS is optional and platform-funded. Guardian SMS/email is separate — see [guardian-communications.md](./guardian-communications.md). Channel rules: [2026-12-01.md](./2026-12-01.md).
 
 ---
 
@@ -93,24 +93,27 @@ Two separate navbar icons:
 
 ---
 
-## Email (Anymail → Resend) + Celery
+## Staff email and SMS
 
-Outbound notification mail is separate from auth. **Login OTP** email is sent synchronously from `accounts.services.otp` (not via this Celery path).
+Outbound staff mail is separate from auth. **Login codes** are sent from `accounts.services.otp` on the channels that school is allowed to use. Signup does not send SMS.
 
 ### Flow
 
-1. `notify()` creates the in-app row  
-2. If `EMAIL_ENABLED` and the recipient has an email → `email_status=pending` and Celery task `notifications.deliver_notification_email`  
-3. Worker renders templates and sends via **django-anymail** / **Resend**  
-4. Status becomes `sent` or `failed` (`skipped` when no email / email disabled)
+1. `notify()` creates the in-app row. The in-app row is always kept.
+2. Email is queued only when email is on in the environment and the school's effective staff-email setting allows it. The task is `notifications.deliver_notification_email`.
+3. SMS is sent only when SMS is on in the environment and the school's effective staff-SMS setting allows it. The default is off. The text is platform-funded. A failed text does not remove the in-app row.
+4. Email status becomes `sent` or `failed` (`skipped` when email is not allowed or the person has no address).
+
+Parent emails use the school logo when the school has one, and the School Assist wordmark otherwise.
 
 ### Env
 
 | Variable | Purpose |
 | --- | --- |
-| `EMAIL_ENABLED` | `true` to allow sends (keep `false` until Resend is ready) |
-| `RESEND_API_KEY` | Resend API key |
-| `DEFAULT_FROM_EMAIL` | Verified sender, e.g. `noreply@yourdomain.com` |
+| `EMAIL_ENABLED` | Master switch for email. Platform admin cannot turn email on while this is false. |
+| `SMS_ENABLED` | Master switch for SMS. Leave false until Arkesel is verified. |
+| `DEFAULT_FROM_EMAIL` | Sender for login codes, staff notices, and platform mail |
+| `GUARDIAN_FROM_EMAIL` | Sender for parent mail. Falls back to `DEFAULT_FROM_EMAIL`. |
 | `FRONTEND_URL` | CTA links + app logo URL |
 | `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` | `redis://redis:6379/0` in Compose |
 
@@ -125,7 +128,7 @@ Compose: Redis on host **6380→6379** (host 6379 was already taken), plus `sms_
 | `notification.txt` | Plain-text twin |
 
 Helpers: `email_context.build_notification_email_context`, `send_email.deliver_notification_email`.  
-App logo: `sms-frontend/public/email/app-logo.svg`.  
+App logo: `sms-frontend/public/email/app-logo.png`.  
 Preview: [email-previews/notification-email-preview.html](./email-previews/notification-email-preview.html)
 
 ## Deferred (next)
@@ -133,7 +136,6 @@ Preview: [email-previews/notification-email-preview.html](./email-previews/notif
 - Per-membership notification preferences
 - Tier 2 events (payments, fee catalog publish/apply, bulk import finished)
 - Celery beat (not needed for notification send)
-- Guardian SMS/email (ward enrolled on onboard + bulk import) — see [guardian-communications.md](./guardian-communications.md)
 
 ---
 

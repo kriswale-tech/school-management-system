@@ -8,7 +8,7 @@ import Hint from './Hint'
 
 const STEPS = [
   { key: 'upload', title: 'File', hint: 'Excel or CSV. You can leave out sheets you do not need.' },
-  { key: 'map', title: 'Map columns', hint: 'Match your column names to SCHOOLASST fields. Required fields are marked with *.' },
+  { key: 'map', title: 'Map columns', hint: 'Match your column names to School Assist fields. Required fields are marked with *.' },
   { key: 'values', title: 'Check values', hint: 'Each different value is decided once and applied to every row that uses it.' },
   { key: 'enrollments', title: 'Classes', hint: 'An exact class name is used automatically. A combined name such as JHS 1A needs confirmation.' },
   { key: 'match', title: 'Check possible matches', hint: 'A matching ID is linked automatically. Similar names need your choice.' },

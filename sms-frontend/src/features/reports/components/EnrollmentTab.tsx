@@ -50,7 +50,9 @@ const EnrollmentTab = ({ data }: EnrollmentTabProps) => {
           value={String(data.leaving_this_year_count)}
           description={
             leavingClass
-              ? `Pupils in ${leavingClass} — the last class this school offers`
+              ? (data.leaving_already_graduated_count ?? 0) > 0
+                ? `Pupils in ${leavingClass}. ${data.leaving_already_graduated_count} already graduated`
+                : `Pupils in ${leavingClass} — the last class this school offers`
               : 'No final-year class set up yet'
           }
         />

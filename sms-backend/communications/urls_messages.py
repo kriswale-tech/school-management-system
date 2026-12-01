@@ -8,6 +8,7 @@ from communications.views.messages import (
     ArkeselTestSendView,
     EmailPricingHistoryView,
     EmailPricingListCreateView,
+    SeedDefaultPricingView,
     ExpenseListCreateView,
     ExportView,
     FreeUsageView,
@@ -47,6 +48,11 @@ urlpatterns = [
         name='platform-messages-sms-encoding-version',
     ),
     path('email-pricing/', EmailPricingListCreateView.as_view(), name='platform-messages-email-pricing'),
+    path(
+        'pricing/seed-defaults/',
+        SeedDefaultPricingView.as_view(),
+        name='platform-messages-pricing-seed-defaults',
+    ),
     path(
         'email-pricing/history/',
         EmailPricingHistoryView.as_view(),

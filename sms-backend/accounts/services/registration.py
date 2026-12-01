@@ -111,7 +111,7 @@ def ensure_public_registration_allowed() -> None:
 
     if not is_public_school_registration_enabled():
         raise PermissionDenied(
-            'Public school registration is disabled. Contact SCHOOLASST to get onboarded.',
+            'Public school registration is disabled. Contact School Assist to get onboarded.',
         )
 
 

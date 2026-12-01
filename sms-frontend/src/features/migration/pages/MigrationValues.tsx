@@ -97,7 +97,7 @@ function ValueTable({
           <Table.Row>
             <Table.HeaderCell>In the file</Table.HeaderCell>
             <Table.HeaderCell>Rows</Table.HeaderCell>
-            <Table.HeaderCell>SCHOOLASST</Table.HeaderCell>
+            <Table.HeaderCell>School Assist</Table.HeaderCell>
             <Table.HeaderCell>Status</Table.HeaderCell>
             <Table.HeaderCell>
               <span className="sr-only">Actions</span>

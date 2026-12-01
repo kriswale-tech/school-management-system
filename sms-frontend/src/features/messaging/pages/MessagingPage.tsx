@@ -426,9 +426,6 @@ const MessagingPage = ({ embedded = false }: MessagingPageProps) => {
         <div className="mt-6">
           {tab === 'overview' && (
             <div className="space-y-6">
-              {usagePeriod === 'custom' && (!usageStart || !usageEnd) && (
-                <p className="text-sm text-slate-500">Choose a start date and an end date.</p>
-              )}
               {overviewQuery.isLoading && (
                 <p className="text-sm text-slate-500">Loading overview…</p>
               )}

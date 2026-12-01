@@ -18,7 +18,7 @@ Distinct from:
 
 1. **Audience** — school setting `guardian_audience`: `primary` (default) or `all`. Nested under Settings → Parent messages (not a separate “report notify” top field).
 2. **Report notify mode** — `report_parent_notify_mode`: `manual` (default, staff send from Assessment details / report viewer) or `auto` (notify when a report PDF is **newly** generated). Lives **inside** the Report ready event card as **When to send**.
-3. **Receipts / reports / fee schedules** — signed public links. Live: receipts HTML; reports → R2 PDF; per-student fee schedules HTML (print/save as PDF).
+3. **Receipts / reports / fee schedules** — signed public links to stored PDFs, and the same PDF attached to the parent email. How long a new link lasts is set in days on Platform admin → Settings. Defaults are 30, 30, and 90. A link keeps the expiry it was given. See [2026-12-01.md](./2026-12-01.md).
 4. **SMS / email credits** — guardian sends are metered against school `CreditAccount` / `CreditLedgerEntry` (1 SMS segment = 1 credit; 1 email = 1 credit). Debit runs after successful provider submit. Platform Admin Messages economics (pricing, provider balances, free/sponsored, P&L) are specified in [platform-admin-billing-architecture-v4.md](./platform-admin-billing-architecture-v4.md) § Part 2 (v4.1) — not yet built. School Settings → Messaging shows balances / top-ups where Phase 4 UI shipped.
 5. **SMS body prefix** — all guardian SMS open with `{ARKESEL_SMS_SENDER} [{school_name}]:` and do **not** repeat the school name mid-message.
 6. **Report auto-notify idempotency** — once per `report.id` + `generation_id`. Manual **Send to guardians** uses a new batch UUID each click (resend without regenerating). See [assessment-reports.md](./assessment-reports.md).
@@ -31,7 +31,9 @@ Tab order under **Settings**: School profile → Academic year → Classes → A
 
 Section copy:
 
-- Explains school allow ∩ parent preference ∩ phone/email on file (plain language, not set-theory).
+- Switches and channel choices save as soon as they change.
+- **Edit message template** and **Preview** open as dialogs on the messages view.
+- Explains school allow ∩ parent preference ∩ phone/email on file (plain language, not set-theory). A channel the environment has turned off is hidden.
 - **Default audience** — plain label; short help under the select.
 - **Report ready** event — enable + channels; **When to send** nested below (staff vs automatic).
 - **Debt reminders** — optional **Send automatically on a schedule** with frequency help under the checkbox (Accra time ~8:00 AM).
@@ -42,7 +44,9 @@ Staff email fields (profile / staff form) already note optional notification use
 
 ## Channel resolution
 
-Effective channels = **school allow ∩ parent preference ∩ available contacts**.
+Effective channels = **environment ∩ school allow ∩ parent preference ∩ available contacts**.
+
+`EMAIL_ENABLED` and `SMS_ENABLED` are the environment switches. Platform admin can narrow login codes and staff notices further, for all schools or one school, and cannot turn a channel on while its environment switch is off. Signup does not send SMS. Staff SMS is platform-funded and off unless platform admin turns it on. See [2026-12-01.md](./2026-12-01.md).
 
 - School: per-event `*_channels` (`sms` | `email` | `both`)
 - Parent: `Parent.notify_channel` (`sms` | `email` | `both` | `off`), default `both`

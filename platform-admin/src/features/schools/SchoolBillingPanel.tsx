@@ -7,6 +7,7 @@ import {
   capacityUpgradeSchool,
   extendSchoolGrace,
   getSchoolCredits,
+  getSchoolDunningMail,
   getSchoolFinance,
   getSchoolSubscription,
   listAddonSkus,
@@ -18,6 +19,7 @@ import {
   markInvoicePaid,
   quoteSchoolUpgrade,
   recordSchoolTopUp,
+  resendSchoolDunningMail,
   revokeDiscount,
   verifyPayment,
   scheduleSchoolAddon,
@@ -441,6 +443,14 @@ export default function SchoolBillingPanel({ schoolId }: { schoolId: string }) {
         )}
       </section>
 
+      {subscription && graceCanExtend(subscription.status) && (
+        <DunningMailCard
+          schoolId={schoolId}
+          busy={busy}
+          onPrompt={setPrompt}
+        />
+      )}
+
       <section className="rounded-2xl border border-[var(--color-line)] bg-white/90 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -778,6 +788,134 @@ function matchingSkus(skus: AddonSku[], subscription: Subscription, channel: 'sm
 function discountFits(discount: PlatformDiscount, subscription: Subscription) {
   if (!discount.billing_interval) return true
   return discount.billing_interval === subscription.interval
+}
+
+function noticeKind(purpose: string) {
+  if (purpose === 'subscription_suspended') return 'Suspension'
+  if (purpose === 'subscription_reminder') return 'Reminder'
+  return 'Notice'
+}
+
+function DunningMailCard({
+  schoolId,
+  busy,
+  onPrompt,
+}: {
+  schoolId: string
+  busy: boolean
+  onPrompt: (prompt: Prompt) => void
+}) {
+  const queryClient = useQueryClient()
+  const mailQuery = useQuery({
+    queryKey: ['platform-school-dunning-mail', schoolId],
+    queryFn: () => getSchoolDunningMail(schoolId),
+  })
+  const resendMutation = useMutation({
+    mutationFn: (includeSuccessful: boolean) => resendSchoolDunningMail(schoolId, includeSuccessful),
+    onSuccess: (result) => {
+      if (result.accepted > 0 && result.failed > 0) {
+        toast.success(`Sent to ${result.accepted}. ${result.failed} still failed.`)
+      } else if (result.accepted > 0) {
+        toast.success('Subscription notice sent.')
+      } else {
+        toast.error('No address accepted the notice.')
+      }
+      void queryClient.invalidateQueries({ queryKey: ['platform-school-dunning-mail', schoolId] })
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  })
+  const mail = mailQuery.data
+  const failed = mail?.failed_recipients ?? []
+  const notices = mail?.notices ?? []
+
+  function sendAgain() {
+    if (failed.length > 0) {
+      onPrompt({
+        title: 'Send again to the failed addresses?',
+        body: `This emails ${failed.join(', ')}. Addresses that already received the notice are left alone.`,
+        confirmLabel: 'Send again',
+        run: () => resendMutation.mutate(false),
+      })
+      return
+    }
+    if (mail?.needs_confirm_to_resend_all) {
+      onPrompt({
+        title: 'Send another copy?',
+        body: 'Everyone already received this notice. This sends a fresh copy to the school and its admins.',
+        confirmLabel: 'Send another copy',
+        run: () => resendMutation.mutate(true),
+      })
+      return
+    }
+    onPrompt({
+      title: 'Send the subscription notice?',
+      body: 'This emails the school address and every active school admin.',
+      confirmLabel: 'Send notice',
+      run: () => resendMutation.mutate(false),
+    })
+  }
+
+  return (
+    <section className="rounded-2xl border border-[var(--color-line)] bg-white/90 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold">
+            Subscription emails
+          </h2>
+          <p className="mt-1 max-w-xl text-sm text-[var(--color-ink)]/70">
+            One row per address. Submitted means Amazon SES accepted it. Delivered or failed updates
+            when a bounce or delivery event comes back. Send again retries only the addresses that
+            failed.
+          </p>
+        </div>
+        <button
+          type="button"
+          className={btn}
+          disabled={busy || resendMutation.isPending || mailQuery.isLoading}
+          onClick={sendAgain}
+        >
+          {resendMutation.isPending
+            ? 'Sending…'
+            : failed.length > 0
+              ? 'Send again'
+              : mail?.needs_confirm_to_resend_all
+                ? 'Send another copy'
+                : 'Send notice'}
+        </button>
+      </div>
+      {mailQuery.isLoading && (
+        <p className="mt-4 text-sm text-[var(--color-ink)]/60">Loading emails…</p>
+      )}
+      {mailQuery.isError && (
+        <p className="mt-4 text-sm text-red-700">{errorMessage(mailQuery.error)}</p>
+      )}
+      {!mailQuery.isLoading && !mailQuery.isError && notices.length === 0 && (
+        <p className="mt-4 text-sm text-[var(--color-ink)]/60">No subscription email has been sent yet.</p>
+      )}
+      {notices.length > 0 && (
+        <ul className="mt-4 divide-y divide-[var(--color-line)]">
+          {notices.map((notice) => (
+            <li key={notice.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div>
+                <p className="text-sm font-medium text-[var(--color-ink)]">
+                  {noticeKind(notice.purpose)}
+                  <span className="font-normal text-[var(--color-ink)]/70">
+                    {' '}
+                    · {notice.recipient_address || 'No address'}
+                  </span>
+                </p>
+                <p className="mt-1 text-xs text-[var(--color-ink)]/60">
+                  {formatDateTime(notice.created_at)}
+                  {notice.error_message ? ` · ${notice.error_message}` : ''}
+                </p>
+              </div>
+              <StatusBadge status={notice.status} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
 }
 
 function PlanCard({

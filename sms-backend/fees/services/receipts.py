@@ -17,7 +17,9 @@ RECEIPT_SALT = 'guardian-receipt-v1'
 
 
 def receipt_link_max_age_seconds() -> int:
-    return int(getattr(settings, 'RECEIPT_LINK_MAX_AGE_SECONDS', 60 * 60 * 24 * 30))
+    from shared.services.link_lifetime import max_age_seconds
+
+    return max_age_seconds('receipt')
 
 
 def public_base_url() -> str:
@@ -25,7 +27,13 @@ def public_base_url() -> str:
 
 
 def make_receipt_token(receipt_id) -> str:
-    return signing.dumps({'rid': str(receipt_id)}, salt=RECEIPT_SALT)
+    from shared.services.link_lifetime import dump_link
+
+    return dump_link(
+        {'rid': str(receipt_id)},
+        salt=RECEIPT_SALT,
+        max_age_seconds=receipt_link_max_age_seconds(),
+    )
 
 
 def build_receipt_public_url(receipt_id) -> str:
@@ -54,11 +62,13 @@ def load_receipt_for_school(*, school, receipt_id) -> Receipt | None:
 
 
 def load_receipt_from_token(token: str) -> Receipt:
+    from shared.services.link_lifetime import load_link
+
     try:
-        payload = signing.loads(
+        payload = load_link(
             token,
             salt=RECEIPT_SALT,
-            max_age=receipt_link_max_age_seconds(),
+            legacy_max_age_seconds=receipt_link_max_age_seconds(),
         )
     except signing.SignatureExpired as exc:
         raise ValueError('This receipt link has expired.') from exc

@@ -28,7 +28,7 @@ from platform_admin.views.curriculum import (
     CurriculumOverviewView,
     SchoolCurriculumAdoptionView,
 )
-from platform_admin.views.settings import PlatformSettingsView
+from platform_admin.views.settings import PlatformSettingsView, SchoolChannelPolicyView
 
 __all__ = [
     'CurriculumDraftCreateView',
@@ -53,5 +53,6 @@ __all__ = [
     'PlatformSchoolStatusView',
     'PlatformSchoolSummaryView',
     'PlatformSettingsView',
+    'SchoolChannelPolicyView',
     'SchoolCurriculumAdoptionView',
 ]

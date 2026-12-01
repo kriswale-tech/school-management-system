@@ -53,7 +53,7 @@ const NavBar = () => {
             className="h-11 w-auto max-w-40 shrink-0 object-contain"
           />
         ) : (
-          <AppLogo widthPx={60} />
+          <AppLogo widthPx={168} />
         )}
 
         {schoolName || sessionLabel ? (

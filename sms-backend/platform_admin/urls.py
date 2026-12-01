@@ -23,6 +23,7 @@ from platform_admin.views import (
     PlatformSchoolStatusView,
     PlatformSchoolSummaryView,
     PlatformSettingsView,
+    SchoolChannelPolicyView,
     SchoolCurriculumAdoptionView,
 )
 
@@ -42,6 +43,11 @@ urlpatterns = [
     ),
     path('auth/mfa/disable/', PlatformMfaDisableView.as_view(), name='platform-mfa-disable'),
     path('settings/', PlatformSettingsView.as_view(), name='platform-settings'),
+    path(
+        'schools/<uuid:pk>/channels/',
+        SchoolChannelPolicyView.as_view(),
+        name='platform-school-channels',
+    ),
     path('audit/', PlatformAuditListView.as_view(), name='platform-audit-list'),
     path('curriculum/', CurriculumOverviewView.as_view(), name='platform-curriculum'),
     path(

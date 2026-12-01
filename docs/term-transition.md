@@ -78,6 +78,14 @@ The student profile shows **Graduated**. An admin can **Clear graduation** (`POS
 
 Leavers are identified by the **last active class** the school offers (curriculum order), not by a separate graduation type. A full basic school typically graduates **JHS 3**; a primary-only school graduates **Primary 6**. Enrollment insights label that class by name (“Leaving this year” / “Graduated” from that class).
 
+## Junior High last term
+
+When the school's last active class is Junior High, Academic year stores that class's last term on the year (`jhs_last_term`). The default is third term. A past year is read-only. A school whose last class is not Junior High cannot set it. A school that continues into Senior High, and a primary-only school, keep the ordinary year-end graduation above.
+
+During that last term, an admin can graduate selected pupils from the class page. They stay enrolled for the current term. Fee reminders still go out if they owe. They are left out of the unreleased-report count. Opening the next term marks that class as graduating (`graduate_reason` `jhs_last_term`) even when the next term is in the same year.
+
+Full write-up: [2026-12-01.md](./2026-12-01.md).
+
 ## Final-year assessments / BECE (deferred)
 
 **Decision (2026-10-26):** leave Term 3 assessment behaviour as-is until real schools use the product. Do **not** yet special-case JHS 3 (skip school exam / release on CA + comments only) or build BECE mark entry.

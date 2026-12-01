@@ -66,9 +66,11 @@ def deliver_notification_email(notification_id) -> str:
             notification.save(update_fields=['email_status', 'updated_at'])
         return Notification.EmailStatus.SKIPPED
 
-    if not getattr(settings, 'EMAIL_ENABLED', False):
+    from notifications.services.channel_policy import EMAIL, effective_staff_channels
+
+    if EMAIL not in effective_staff_channels(notification.school):
         logger.info(
-            'EMAIL_ENABLED is false; skipping send for notification %s',
+            'Staff email is off for this school; skipping send for notification %s',
             notification_id,
         )
         notification.email_status = Notification.EmailStatus.SKIPPED

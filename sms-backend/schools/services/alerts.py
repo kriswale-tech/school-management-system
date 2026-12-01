@@ -41,7 +41,11 @@ def _unreleased_result_count(*, school, term, membership) -> int:
     Students with no result row count, matching the assessments inbox where
     those reports are still with the class teacher.
     """
-    enrollments = ClassEnrollment.objects.filter(term=term, student__school=school)
+    enrollments = ClassEnrollment.objects.filter(
+        term=term,
+        student__school=school,
+        student__is_graduated=False,
+    )
     if membership.role == User.RoleChoices.TEACHER:
         scope = resolve_access_scope(membership)
         if not scope.is_class_teacher:

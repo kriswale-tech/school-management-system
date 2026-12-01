@@ -23,10 +23,18 @@ from billing.serializers import (
     TopUpPackageWriteSerializer,
 )
 from billing.services.capacity import active_staff_count, active_student_count
-from billing.services.dunning import extend_grace_period
+from billing.services.dunning import (
+    dunning_mail_summary,
+    extend_grace_period,
+    resend_dunning_notice,
+)
 from billing.services.discounts import assign_school_discount
 from billing.services.finance import school_finance_summary
 from billing.services.catalog import plan_for_usage, seed_default_plans
+from billing.services.migrate import (
+    grant_complimentary_subscriptions,
+    schools_without_current_subscription,
+)
 from billing.services.catalog_topups import seed_default_topup_packages
 from billing.services.interval_change import change_billing_interval
 from billing.services.subscriptions import (
@@ -127,6 +135,54 @@ class PlatformPlanSeedView(APIView):
     def post(self, request):
         plans = seed_default_plans()
         return Response(PlanSerializer(plans, many=True).data)
+
+
+class PlatformMissingSubscriptionsView(APIView):
+    authentication_classes = [PlatformJWTCookieAuthentication]
+    permission_classes = [IsPlatformAuthenticated]
+
+    @extend_schema(responses={200: dict})
+    def get(self, request):
+        schools = [
+            {'id': str(school.pk), 'name': school.name}
+            for school in schools_without_current_subscription()
+        ]
+        return Response({'count': len(schools), 'schools': schools})
+
+
+class PlatformGrantComplimentaryView(APIView):
+    authentication_classes = [PlatformJWTCookieAuthentication]
+    permission_classes = [IsPlatformAuthenticated]
+
+    @extend_schema(responses={200: dict})
+    def post(self, request):
+        result = grant_complimentary_subscriptions(
+            actor=request.platform_user,
+            ip_address=client_ip(request),
+        )
+        return Response(result)
+
+
+class PlatformSchoolDunningMailView(APIView):
+    authentication_classes = [PlatformJWTCookieAuthentication]
+    permission_classes = [IsPlatformAuthenticated]
+
+    @extend_schema(responses={200: dict})
+    def get(self, request, pk):
+        school = _school_or_404(pk)
+        return Response(dunning_mail_summary(school))
+
+    @extend_schema(responses={200: dict})
+    def post(self, request, pk):
+        school = _school_or_404(pk)
+        include_successful = bool(request.data.get('include_successful'))
+        result = resend_dunning_notice(
+            school=school,
+            include_successful=include_successful,
+            actor=request.platform_user,
+            ip_address=client_ip(request),
+        )
+        return Response(result)
 
 
 class PlatformSchoolSubscriptionView(APIView):

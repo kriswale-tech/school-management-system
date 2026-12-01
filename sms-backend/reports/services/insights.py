@@ -1079,9 +1079,12 @@ def get_enrollment(*, school, membership, term_id=None):
     final_year = _final_year_class(school)
     leaving_this_year_class_name = final_year.name if final_year else None
     leaving_this_year_count = 0
+    leaving_already_graduated_count = 0
     if final_year is not None:
-        leaving_this_year_count = sum(
-            1 for row in current_rows if row.class_level_id == final_year.id
+        leaving_rows = [row for row in current_rows if row.class_level_id == final_year.id]
+        leaving_this_year_count = len(leaving_rows)
+        leaving_already_graduated_count = sum(
+            1 for row in leaving_rows if row.student.is_graduated
         )
 
     previous_ids: set = set()
@@ -1165,6 +1168,7 @@ def get_enrollment(*, school, membership, term_id=None):
         'graduated_class_name': graduated_class_name if previous else None,
         'leaving_this_year_count': leaving_this_year_count,
         'leaving_this_year_class_name': leaving_this_year_class_name,
+        'leaving_already_graduated_count': leaving_already_graduated_count,
         'left_count': left_count if previous else None,
         'left_by_reason': [
             {'reason': reason, 'count': count}

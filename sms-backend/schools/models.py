@@ -130,6 +130,20 @@ class AcademicYear(BaseModel):
             ),
         ]
 
+    jhs_last_term = models.CharField(
+        max_length=15,
+        choices=[
+            ('first_term', 'First Term'),
+            ('second_term', 'Second Term'),
+            ('third_term', 'Third Term'),
+        ],
+        default='third_term',
+        help_text=(
+            'Last term for the school’s final Junior High class. '
+            'Opening the following term graduates that class.'
+        ),
+    )
+
     def __str__(self):
         return f'{self.academic_year} ({self.school.name})'
 

@@ -10,7 +10,9 @@ import {
   deletePlan,
   deleteTopUpPackage,
   listAddonSkus,
+  grantComplimentarySubscriptions,
   listPlans,
+  listSchoolsMissingSubscription,
   listTopUpPackages,
   patchAddonSku,
   patchPlan,
@@ -186,6 +188,10 @@ export default function PlansPage() {
   const queryClient = useQueryClient()
 
   const plansQuery = useQuery({ queryKey: ['platform-billing-plans'], queryFn: listPlans })
+  const missingQuery = useQuery({
+    queryKey: ['platform-billing-missing-subscriptions'],
+    queryFn: listSchoolsMissingSubscription,
+  })
   const addonsQuery = useQuery({ queryKey: ['platform-comms-skus'], queryFn: listAddonSkus })
   const topupsQuery = useQuery({
     queryKey: ['platform-billing-topups'],
@@ -210,6 +216,21 @@ export default function PlansPage() {
     void queryClient.invalidateQueries({ queryKey: ['platform-comms-skus'] })
   const invalidateTopups = () =>
     void queryClient.invalidateQueries({ queryKey: ['platform-billing-topups'] })
+
+  const grantComplimentaryMutation = useMutation({
+    mutationFn: grantComplimentarySubscriptions,
+    onSuccess: (result) => {
+      toast.success(
+        result.created === 0
+          ? 'Every school already has a subscription.'
+          : result.created === 1
+            ? 'Gave 1 school the free first year.'
+            : `Gave ${result.created} schools the free first year.`,
+      )
+      void queryClient.invalidateQueries({ queryKey: ['platform-billing-missing-subscriptions'] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
 
   const seedPlansMutation = useMutation({
     mutationFn: seedPlans,
@@ -409,8 +430,51 @@ export default function PlansPage() {
     })
   }
 
+  const missingSchools = missingQuery.data?.schools ?? []
+  const missingCount = missingQuery.data?.count ?? 0
+  const previewNames = missingSchools.slice(0, 8).map((school) => school.name)
+  const hiddenCount = missingCount - previewNames.length
+
   return (
     <div>
+      <section className="mb-8 rounded-2xl border border-[var(--color-line)] bg-white p-5">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 className="text-base font-semibold">Schools without a subscription</h2>
+            <p className="mt-1 max-w-xl text-sm text-[var(--color-ink)]/70">
+              {missingQuery.isLoading
+                ? 'Checking schools…'
+                : missingQuery.isError
+                  ? errorMessage(missingQuery.error)
+                  : missingCount === 0
+                    ? 'Every school already has a subscription.'
+                    : `${missingCount} ${missingCount === 1 ? 'school has' : 'schools have'} no current subscription. The free first year is only created for these schools.`}
+            </p>
+            {missingCount > 0 && (
+              <p className="mt-2 text-sm text-[var(--color-ink)]/80">
+                {previewNames.join(', ')}
+                {hiddenCount > 0 ? `, and ${hiddenCount} more` : ''}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            className={btnGhost}
+            disabled={
+              missingQuery.isLoading || missingCount === 0 || grantComplimentaryMutation.isPending
+            }
+            onClick={() =>
+              confirmAction(
+                `Give the complimentary first year to ${missingCount} ${missingCount === 1 ? 'school' : 'schools'}? Schools that already have a subscription are left alone.`,
+                () => grantComplimentaryMutation.mutate(),
+              )
+            }
+          >
+            {grantComplimentaryMutation.isPending ? 'Granting…' : 'Give them the free first year'}
+          </button>
+        </div>
+      </section>
+
       {/* Plans */}
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>

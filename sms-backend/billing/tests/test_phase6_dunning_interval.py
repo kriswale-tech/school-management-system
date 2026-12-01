@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.core import mail
 from django.test import override_settings
@@ -189,3 +190,86 @@ class Phase6DunningIntervalTests(APITestCase):
         self.assertEqual(invoice.status, Invoice.Status.OPEN)
         self.assertEqual(subscription.status, SchoolSubscription.Status.PAST_DUE)
         self.assertIsNotNone(subscription.grace_period_ends_at)
+
+    def _past_due_inside_notice_window(self):
+        self.subscription.status = SchoolSubscription.Status.PAST_DUE
+        self.subscription.grace_period_ends_at = timezone.now() + timedelta(days=1)
+        self.subscription.save(
+            update_fields=['status', 'grace_period_ends_at', 'updated_at'],
+        )
+
+    def test_partial_send_is_kept_and_morning_job_does_not_repeat_it(self):
+        from django.core.mail import EmailMessage
+        from notifications.models import PlatformOutboundDelivery
+
+        self._past_due_inside_notice_window()
+        original = EmailMessage.send
+
+        def send(message, fail_silently=False):
+            if message.to == ['admin@dunning.test']:
+                raise RuntimeError('mailbox rejected')
+            return original(message, fail_silently=fail_silently)
+
+        with patch.object(EmailMessage, 'send', send):
+            result = run_dunning_cycle(notice_days_before=2)
+        self.assertEqual(result['reminded'], 1)
+        self.subscription.refresh_from_db()
+        self.assertIsNotNone(self.subscription.dunning_notice_sent_at)
+        rows = PlatformOutboundDelivery.objects.filter(school=self.school)
+        self.assertEqual(rows.filter(status='submitted').count(), 1)
+        self.assertEqual(rows.filter(status='failed').count(), 1)
+
+        with patch.object(EmailMessage, 'send', send):
+            again = run_dunning_cycle(notice_days_before=2)
+        self.assertEqual(again['reminded'], 0)
+        self.assertEqual(PlatformOutboundDelivery.objects.filter(school=self.school).count(), 2)
+
+    def test_every_address_failing_leaves_the_reminder_for_the_next_morning(self):
+        from notifications.models import PlatformOutboundDelivery
+
+        self._past_due_inside_notice_window()
+        with patch(
+            'django.core.mail.EmailMessage.send',
+            side_effect=RuntimeError('ses down'),
+        ):
+            result = run_dunning_cycle(notice_days_before=2)
+        self.assertEqual(result['reminded'], 0)
+        self.subscription.refresh_from_db()
+        self.assertIsNone(self.subscription.dunning_notice_sent_at)
+        self.assertEqual(
+            PlatformOutboundDelivery.objects.filter(school=self.school, status='failed').count(),
+            2,
+        )
+
+        with patch('django.core.mail.EmailMessage.send', return_value=1):
+            result = run_dunning_cycle(notice_days_before=2)
+        self.assertEqual(result['reminded'], 1)
+        self.subscription.refresh_from_db()
+        self.assertIsNotNone(self.subscription.dunning_notice_sent_at)
+
+    def test_resend_emails_only_the_failed_address(self):
+        from django.core.mail import EmailMessage
+        from billing.services.dunning import resend_dunning_notice
+
+        self._past_due_inside_notice_window()
+        original = EmailMessage.send
+
+        def fail_admin(message, fail_silently=False):
+            if message.to == ['admin@dunning.test']:
+                raise RuntimeError('mailbox rejected')
+            return original(message, fail_silently=fail_silently)
+
+        with patch.object(EmailMessage, 'send', fail_admin):
+            run_dunning_cycle(notice_days_before=2)
+
+        seen: list[list[str]] = []
+
+        def capture(message, fail_silently=False):
+            seen.append(list(message.to))
+            return 1
+
+        with patch.object(EmailMessage, 'send', capture):
+            result = resend_dunning_notice(school=self.school)
+        self.assertEqual(seen, [['admin@dunning.test']])
+        self.assertEqual(result['accepted'], 1)
+        self.assertEqual(result['failed'], 0)

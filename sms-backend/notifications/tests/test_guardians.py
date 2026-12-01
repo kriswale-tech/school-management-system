@@ -51,6 +51,20 @@ class ResolveChannelsTests(TestCase):
         parent.save(update_fields=['email', 'notify_channel', 'updated_at'])
         self.assertEqual(resolve_channels(school_channels='both', parent=parent), set())
 
+    @override_settings(SMS_ENABLED=False, EMAIL_ENABLED=True)
+    def test_environment_drops_sms_even_when_school_allows_both(self):
+        parent = Parent.objects.create(
+            school=self.school,
+            name='Ama',
+            phone_number='+233244000001',
+            email='ama@example.com',
+            notify_channel=Parent.NotifyChannel.BOTH,
+        )
+        self.assertEqual(
+            resolve_channels(school_channels='both', parent=parent),
+            {'email'},
+        )
+
 
 class WardEnrolledNotifyTests(TestCase):
     def setUp(self):

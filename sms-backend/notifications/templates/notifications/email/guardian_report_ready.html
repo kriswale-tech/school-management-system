@@ -15,12 +15,22 @@
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:560px; max-width:560px;">
           <tr>
             <td align="center" style="padding:0 0 20px 0;">
+              {% if school_logo_url %}
+              <img
+                src="{{ school_logo_url }}"
+                alt="{{ school_name }} logo"
+                width="72"
+                height="72"
+                style="display:block; width:72px; height:72px; object-fit:contain; border-radius:16px; background-color:#ffffff; border:1px solid #e2e8f0;"
+              >
+              {% else %}
               <img
                 src="{{ app_logo_url }}"
-                alt="App logo"
+                alt="School Assist"
                 width="140"
                 style="display:block; width:140px; height:auto; max-height:56px;"
               >
+              {% endif %}
             </td>
           </tr>
           <tr>

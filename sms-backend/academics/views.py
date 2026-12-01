@@ -1,6 +1,8 @@
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.response import Response
 
+from accounts.permissions import HasActiveSchool, IsAdmin
+
 from academics.models import ClassLevel, Level
 from academics.serializers import (
     AllClassesSerializer,
@@ -11,6 +13,7 @@ from academics.serializers import (
     ClassListSerializer,
     ClassStatsSerializer,
     ClassStudentListSerializer,
+    GraduateClassStudentsSerializer,
     LevelAssignableSubjectListSerializer,
     LevelSubjectTeacherAssignResultSerializer,
     ClassSubjectListSerializer,
@@ -382,6 +385,33 @@ class ClassStudentsView(SchoolScopedAPIView):
             search=request.query_params.get('search'),
         )
         return Response(ClassStudentListSerializer(payload).data)
+
+
+@extend_schema(
+    tags=['Academics'],
+    summary='Graduate pupils in the final Junior High class',
+    description=(
+        'Marks the selected pupils graduated during that class’s last term. '
+        'Their enrollment for this term stays, so fee reminders still include them. '
+        'They drop off report warnings and are not enrolled when the next term opens.'
+    ),
+    request=GraduateClassStudentsSerializer,
+)
+class ClassGraduateStudentsView(SchoolScopedAPIView):
+    permission_classes = [HasActiveSchool, IsAdmin]
+
+    def post(self, request, stream_id):
+        from schools.services.jhs_graduation import graduate_stream_students
+
+        serializer = GraduateClassStudentsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payload = graduate_stream_students(
+            school=self.school,
+            membership=self.membership,
+            stream_id=stream_id,
+            student_ids=serializer.validated_data['student_ids'],
+        )
+        return Response(payload)
 
 
 @extend_schema(

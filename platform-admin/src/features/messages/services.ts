@@ -89,6 +89,17 @@ export async function listEmailPricingHistory() {
   return data
 }
 
+export type SeededPricingDefaults = {
+  sms_created: number
+  email_created: boolean
+  provider_accounts_created: number
+}
+
+export async function seedDefaultPricing() {
+  const { data } = await api.post<SeededPricingDefaults>(`${BASE}/pricing/seed-defaults/`)
+  return data
+}
+
 /* Providers --------------------------------------------------------- */
 
 export async function listProviders() {

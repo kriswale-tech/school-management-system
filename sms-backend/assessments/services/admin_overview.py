@@ -269,7 +269,10 @@ def _teacher_name(class_teacher) -> str | None:
 
 def _enrollments_by_stream(term) -> dict:
     grouped: dict = {}
-    enrollments = ClassEnrollment.objects.filter(term_id=term.id).only(
+    enrollments = ClassEnrollment.objects.filter(
+        term_id=term.id,
+        student__is_graduated=False,
+    ).only(
         'id',
         'student_id',
         'stream_id',
@@ -338,11 +341,32 @@ def _result_row(*, student_id, class_level_id, stream_id, term_id):
     ).first()
 
 
-def _serialize_stream_assessment_students(*, school, stream, term, config, bands) -> list[dict]:
-    """Serialize every enrolled student in the stream, with class positions applied."""
+def _serialize_stream_assessment_students(
+    *,
+    school,
+    stream,
+    term,
+    config,
+    bands,
+    include_student_ids=None,
+) -> list[dict]:
+    """Serialize enrolled students in the stream, with class positions applied.
+
+    Graduated pupils are left off the class list. A profile view can pass
+    ``include_student_ids`` so a graduated pupil's released report still opens.
+    """
+    from django.db.models import Q
+
     class_level = stream.class_level
+    roster = Q(student__is_graduated=False)
+    if include_student_ids:
+        roster |= Q(student_id__in=include_student_ids)
     enrollments = list(
-        ClassEnrollment.objects.filter(term_id=term.id, stream_id=stream.id)
+        ClassEnrollment.objects.filter(
+            term_id=term.id,
+            stream_id=stream.id,
+        )
+        .filter(roster)
         .select_related('student')
         .order_by('student__last_name', 'student__first_name')
     )
@@ -571,6 +595,7 @@ def get_student_assessment_detail(*, school, student_id, term_id=None) -> dict:
         term=term,
         config=config,
         bands=bands,
+        include_student_ids=[student.id],
     )
     row = next((item for item in students if item['id'] == str(student.id)), None)
     return {
@@ -609,7 +634,11 @@ def release_admin_students(
 
     ids = {UUID(str(sid)) for sid in student_ids}
     roster_ids = set(
-        ClassEnrollment.objects.filter(term_id=term.id, stream_id=stream.id).values_list(
+        ClassEnrollment.objects.filter(
+            term_id=term.id,
+            stream_id=stream.id,
+            student__is_graduated=False,
+        ).values_list(
             'student_id',
             flat=True,
         )

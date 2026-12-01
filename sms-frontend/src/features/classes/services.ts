@@ -11,6 +11,7 @@ import type {
   ClassListResponse,
   ClassStats,
   ClassStudentListResponse,
+  GraduateClassResult,
   ClassSubjectListResponse,
   ClassTeacherOptionListResponse,
   LevelAssignableSubjectList,
@@ -83,6 +84,14 @@ export const getClassStats = async (): Promise<ClassStats> => {
 
 export const getClassDetail = async (streamId: string): Promise<ClassDetail> => {
   const response = await api.get<ClassDetail>(`/academics/classes/${streamId}/`)
+  return response.data
+}
+
+export const graduateClassStudents = async (streamId: string, studentIds: string[]) => {
+  const response = await api.post<GraduateClassResult>(
+    `/academics/classes/${streamId}/students/graduate/`,
+    { student_ids: studentIds },
+  )
   return response.data
 }
 
